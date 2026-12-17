@@ -1,0 +1,148 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const sinon = require('sinon');
+const { loadAdapter, settle, starlineServer, fullDevice } = require('./helpers');
+
+describe('adapter lifecycle without a StarLine connection', () => {
+    let createAdapter;
+    let instances;
+    let https;
+
+    beforeEach(() => {
+        ({ createAdapter, instances, https } = loadAdapter());
+    });
+
+    afterEach(() => {
+        sinon.assert.notCalled(https.request);
+    });
+
+    it('exports a factory that keeps the ioBroker instance options', () => {
+        const adapter = createAdapter({ instance: 3 });
+        assert.equal(adapter, instances[0]);
+        assert.equal(adapter.options.instance, 3);
+        assert.equal(adapter.options.name, 'starline');
+    });
+
+    it('reports missing credentials without contacting StarLine', async () => {
+        const adapter = createAdapter();
+        await adapter.trigger('ready');
+        sinon.assert.calledOnceWithExactly(adapter.log.error, 'Error! Is not set LOGIN and PASSWORD!');
+    });
+
+    it('does not resend acknowledged control updates as vehicle commands', async () => {
+        const adapter = createAdapter();
+        await adapter.trigger('stateChange', 'starline.0.car.control.ign', { val: true, ack: true });
+        sinon.assert.notCalled(adapter.getStateAsync);
+    });
+
+    it('ignores deleted states and missing state identifiers', async () => {
+        const adapter = createAdapter();
+        await adapter.trigger('stateChange', 'starline.0.car.control.ign', null);
+        await adapter.trigger('stateChange', null, { val: true, ack: false });
+        sinon.assert.notCalled(adapter.getStateAsync);
+    });
+
+    it('ignores writes outside the control channel', async () => {
+        const adapter = createAdapter();
+        await adapter.trigger('stateChange', 'starline.0.car.battery', { val: 12, ack: false });
+        sinon.assert.notCalled(adapter.getStateAsync);
+    });
+
+    it('does not send a command when its device identifier is missing', async () => {
+        const adapter = createAdapter();
+        await adapter.trigger('stateChange', 'starline.0.car.control.ign', { val: true, ack: false });
+        sinon.assert.calledOnceWithExactly(adapter.getStateAsync, 'car.device_id');
+        sinon.assert.notCalled(adapter.setStateAsync);
+    });
+
+    it('clears its timers and calls the unload callback exactly once', async () => {
+        const adapter = createAdapter();
+        const callback = sinon.stub();
+        await adapter.trigger('unload', callback);
+        sinon.assert.calledWithExactly(adapter.log.debug, 'cleaned everything up...');
+        sinon.assert.calledOnceWithExactly(callback);
+    });
+
+    it('still calls the unload callback when logging fails', async () => {
+        const adapter = createAdapter();
+        adapter.log.debug = sinon.stub().throws(new Error('Logger unavailable'));
+        const callback = sinon.stub();
+        await adapter.trigger('unload', callback);
+        sinon.assert.calledOnceWithExactly(callback);
+    });
+});
+
+describe('adapter with a simulated StarLine server', () => {
+    /**
+     * Starts an adapter with credentials against the simulated server.
+     *
+     * @param {any} server answers of starlineServer()
+     */
+    async function start(server) {
+        const { createAdapter } = loadAdapter({ https: server });
+        const adapter = createAdapter();
+        adapter.config = { login: 'user', password: 'secret', interval: '30000' };
+        await adapter.trigger('ready');
+        await settle();
+        return adapter;
+    }
+
+    it('logs in, writes the vehicle data and schedules the next update', async () => {
+        const server = starlineServer({ result: 1, answer: { skey: 'key', devices: [fullDevice()] } });
+        const adapter = await start(server);
+
+        assert.deepEqual(
+            server.calls.slice(0, 3).map(call => `${call.method} ${call.path.split('?')[0]}`),
+            ['GET /', 'POST /rest/security/login', 'GET /device'],
+        );
+        const login = server.calls[1];
+        assert.deepEqual(JSON.parse(login.body), { username: 'user', rememberMe: true, password: 'secret' });
+        assert.equal(login.headers.cookie, 'PHPSESSID=session1; lang=ru;');
+        assert.match(server.calls[2].headers.Cookie, /PHPSESSID=session2; userAgentId=token1;/);
+
+        assert.deepEqual(adapter.states['info.connection'], { val: true, ack: true });
+        assert.equal(adapter.states['car.alias'].val, 'car');
+        assert.equal(adapter.states['car.skey'].val, 'key');
+        assert.equal(adapter.states['car.balance'].val, 150.5);
+        assert.equal(adapter.states['car._controls'].val, '["arm","ign"]');
+        assert.equal(adapter.states['car.car_state.arm'].val, true);
+        assert.equal(adapter.states['car.position.longitude'].val, 44.0);
+        assert.equal(adapter.states['car.position.latitude'].val, 56.3);
+        assert.equal(adapter.objects['car.battery'].common.role, 'state');
+
+        // a new vehicle gets its control states
+        assert.equal(Object.keys(adapter.objects).filter(id => id.startsWith('car.control.')).length, 13);
+        assert.deepEqual(adapter.states['car.control.arm'], { val: false, ack: true });
+
+        // the interval stored as a string by the old settings page still works
+        const [poll] = adapter.pendingTimers();
+        assert.equal(poll.ms, 30000);
+    });
+
+    it('logs in again after 10 minutes when the answer cannot be parsed', async () => {
+        const server = starlineServer({ result: 1, answer: { devices: [{ alias: 'car', device_id: 1 }] } });
+        const adapter = await start(server);
+
+        sinon.assert.calledWithMatch(adapter.log.error, /^Parse error DATA/);
+        assert.deepEqual(adapter.states['info.connection'], { val: false, ack: true });
+        const [reAuth] = adapter.pendingTimers();
+        assert.equal(reAuth.ms, 600000);
+    });
+
+    it('sends a command with the device ID and starts the engine with value 1', async () => {
+        const server = starlineServer(
+            { result: 1, answer: { devices: [fullDevice()] } },
+            { 'POST /device/12345/executeCommand': { body: '{"state":1}' } },
+        );
+        const adapter = await start(server);
+
+        await adapter.trigger('stateChange', 'starline.0.car.control.ign', { val: true, ack: false });
+        await settle();
+
+        const command = server.calls.find(call => call.path === '/device/12345/executeCommand');
+        assert.equal(command.body, 'action=ign&value=1&password=');
+        assert.equal(adapter.states['car.control.ign'].ack, true);
+        sinon.assert.calledWithMatch(adapter.log.info, /^It sent command: Device number - 12345/);
+    });
+});

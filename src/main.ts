@@ -1,0 +1,543 @@
+/*
+ * ioBroker adapter for StarLine car alarm systems, using the web interface of starline-online.ru
+ */
+import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
+import * as https from 'node:https';
+import { stringify } from 'node:querystring';
+
+import * as utils from '@iobroker/adapter-core';
+
+import { CONTROL_ACTIONS, STATES } from './lib/objects';
+
+const HOST = 'starline-online.ru';
+/** Polling interval when the configured one is not a positive number */
+const DEFAULT_INTERVAL = 10_000;
+/** Wait time before logging in again after an error */
+const REAUTH_DELAY = 600_000;
+/** Wait time between a command and the next data update */
+const REFRESH_AFTER_COMMAND = 10_000;
+
+const USER_AGENT = 'Mozilla/5.0 (Windows NT 6.1; WOW64; rv:44.0) Gecko/20100101 Firefox/44.0';
+
+interface HttpResponse {
+    statusCode: number;
+    headers: IncomingHttpHeaders;
+    body: string;
+}
+
+/** One vehicle in the answer of `GET /device` */
+interface StarlineDevice {
+    alias: string;
+    balance?: { active?: { value?: unknown } } | null;
+    [field: string]: unknown;
+}
+
+/** Answer of `GET /device` */
+interface DeviceListResponse {
+    result?: number;
+    answer: {
+        skey?: string;
+        error?: string;
+        devices: StarlineDevice[];
+    };
+}
+
+/** Answer of a command */
+interface CommandResponse {
+    state?: unknown;
+    desc: { action: string[] };
+}
+
+/**
+ * Sends one HTTPS request to StarLine and collects the answer.
+ *
+ * @param path path of the request
+ * @param method HTTP method
+ * @param headers request headers
+ * @param body request body
+ */
+function request(
+    path: string,
+    method: 'GET' | 'POST',
+    headers: OutgoingHttpHeaders,
+    body?: string,
+): Promise<HttpResponse> {
+    return new Promise((resolve, reject) => {
+        const req = https.request({ hostname: HOST, port: 443, path, method, headers }, res => {
+            let data = '';
+            res.on('data', (chunk: Buffer) => {
+                data += chunk.toString();
+            });
+            res.on('end', () => resolve({ statusCode: res.statusCode ?? 0, headers: res.headers, body: data }));
+        });
+        req.on('error', reject);
+        if (body !== undefined) {
+            req.write(body);
+        }
+        req.end();
+    });
+}
+
+/**
+ * Converts a value of StarLine into a state value: objects become JSON, `undefined` stays `undefined`.
+ *
+ * @param value value from StarLine
+ */
+function toStateValue(value: unknown): ioBroker.StateValue | undefined {
+    if (value === undefined || value === null) {
+        return value;
+    }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+        return value;
+    }
+    return JSON.stringify(value);
+}
+
+class Starline extends utils.Adapter {
+    /** Session cookie PHPSESSID */
+    private sesId = '';
+    /** Login cookie userAgentId */
+    private userAgentId = '';
+    /** Headers of the last answer as JSON, for debugging */
+    private header = '';
+    /** Whether the control states are subscribed */
+    private subscribed = false;
+    private pollInterval = DEFAULT_INTERVAL;
+    private reloadTimer: ioBroker.Timeout | undefined;
+    private reAuthTimer: ioBroker.Timeout | undefined;
+
+    public constructor(options: Partial<utils.AdapterOptions> = {}) {
+        super({
+            ...options,
+            name: 'starline',
+        });
+        this.on('ready', this.onReady.bind(this));
+        this.on('stateChange', this.onStateChange.bind(this));
+        this.on('unload', this.onUnload.bind(this));
+    }
+
+    /**
+     * Starts the login when user and password are set.
+     */
+    private onReady(): void {
+        if (this.config.login && this.config.password) {
+            const interval = Number(this.config.interval);
+            this.pollInterval = interval > 0 ? interval : DEFAULT_INTERVAL;
+            void this.gotoWeb();
+        } else {
+            this.log.error('Error! Is not set LOGIN and PASSWORD!');
+        }
+    }
+
+    /**
+     * Clears all timers.
+     *
+     * @param callback - must be called under any circumstances
+     */
+    private onUnload(callback: () => void): void {
+        this.clearTimeout(this.reloadTimer);
+        this.clearTimeout(this.reAuthTimer);
+        try {
+            this.log.debug('cleaned everything up...');
+            callback();
+        } catch {
+            callback();
+        }
+    }
+
+    /**
+     * Sends a command when a state below `<alias>.control.` is written.
+     *
+     * @param id - state ID
+     * @param state - state object
+     */
+    private async onStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
+        if (!id || !state || state.ack) {
+            return;
+        }
+        const parts = id.split('.');
+        if (parts[3] !== 'control') {
+            return;
+        }
+        const alias = parts[2];
+        const action = parts[4];
+        let value = state.val;
+        try {
+            const deviceState = await this.getStateAsync(`${alias}.device_id`);
+            if (deviceState) {
+                const deviceId = parseInt(String(deviceState.val), 10);
+                await this.setStateAsync(`${alias}.control.${action}`, { ack: true });
+                if (action === 'ign' && value) {
+                    value = 1;
+                }
+                void this.sendCommand(deviceId, action, value);
+            }
+        } catch {
+            // like before: no device ID, no command
+        }
+        this.log.info(`stateChange ${id} - ${JSON.stringify(state)}`);
+    }
+
+    /**
+     * Opens the start page to get a session cookie.
+     */
+    private async gotoWeb(): Promise<void> {
+        let res: HttpResponse;
+        try {
+            res = await request('/', 'GET', {
+                Host: HOST,
+                'User-Agent': USER_AGENT,
+                Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'ru-RU,ru;q=0.8,en-US;q=0.5,en;q=0.3',
+                Connection: 'keep-alive',
+            });
+        } catch (e) {
+            this.log.error(`Error: goto_web - ${String(e)}`);
+            this.reAuth();
+            return;
+        }
+        this.log.debug(`goto_web - response from the server statusCode: ${res.statusCode}`);
+        this.getSesId(res.headers, false, () => {
+            this.log.debug(`goto_web-cookie: ${this.header}`);
+            this.log.debug(`auth_web (sesId)${this.sesId}`);
+            void this.authWeb();
+        });
+    }
+
+    /**
+     * Logs in with user and password.
+     */
+    private async authWeb(): Promise<void> {
+        const postData = JSON.stringify({
+            username: this.config.login,
+            rememberMe: true,
+            password: this.config.password,
+        });
+        let res: HttpResponse;
+        try {
+            res = await request(
+                '/rest/security/login',
+                'POST',
+                {
+                    'user-Agent':
+                        'Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.104 Safari/537.36',
+                    accept: 'application/json, text/javascript, */*; q=0.01',
+                    origin: `https://${HOST}`,
+                    'accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7,de;q=0.6',
+                    'content-type': 'application/json',
+                    'x-requested-with': 'XMLHttpRequest',
+                    referer: `https://${HOST}/`,
+                    cookie: `PHPSESSID=${this.sesId}; lang=ru;`,
+                    'content-Length': Buffer.byteLength(postData),
+                },
+                postData,
+            );
+        } catch (e) {
+            this.log.error(`Error: auth_web - ${String(e)}`);
+            this.reAuth();
+            return;
+        }
+        this.log.debug(`auth_web - response from the server statusCode: ${res.statusCode}`);
+        this.getSesId(res.headers, true, () => {
+            if (this.userAgentId && this.sesId) {
+                this.log.debug(`auth_web-cookie: ${this.header}`);
+                this.log.debug(`get_data (phpsesid) ${this.sesId}`);
+                this.log.debug(`get_data (token) ${this.userAgentId}`);
+                void this.setState('info.connection', true, true);
+                void this.getData();
+            }
+        });
+    }
+
+    /**
+     * Reads the list of vehicles with their data.
+     */
+    private async getData(): Promise<void> {
+        const timestamp = String(Date.now() / 1000).replace('.', '');
+        let res: HttpResponse;
+        try {
+            res = await request(`/device?tz=360&_=${timestamp}`, 'GET', {
+                Host: HOST,
+                'User-Agent': USER_AGENT,
+                Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'ru-RU,ru;q=0.8,en-US;q=0.5,en;q=0.3',
+                Referer: `https://${HOST}/site/map`,
+                Cookie: `PHPSESSID=${this.sesId}; userAgentId=${this.userAgentId}; lang=ru;`,
+                Connection: 'keep-alive',
+            });
+        } catch (e) {
+            this.log.error(`Error: get_data - ${String(e)}`);
+            this.reAuth();
+            return;
+        }
+        this.log.debug(`get_data - response from the server statusCode: ${res.statusCode}`);
+        if (res.statusCode === 200) {
+            this.log.debug(`Received data:${res.body}`);
+            await this.parseData(res.body);
+        } else {
+            this.log.error(`get_data - response statusCode: ${res.statusCode}`);
+            this.reAuth();
+        }
+    }
+
+    /**
+     * Writes the data of all vehicles and schedules the next update.
+     *
+     * @param body answer of `GET /device`
+     */
+    private async parseData(body: string): Promise<void> {
+        try {
+            const result = JSON.parse(body) as DeviceListResponse;
+            if (result.result) {
+                for (const device of result.answer.devices) {
+                    this.log.debug(`device- ${device.alias}`);
+                    await this.writeDevice(device, result.answer.skey);
+                }
+                this.log.info(`Data received restart in ${this.pollInterval / 1000} sec.`);
+                this.reloadTimer = this.setTimeout(() => void this.getData(), this.pollInterval);
+            }
+            if (result.result === 0) {
+                // CONSTRUCTION - maintenance on the site
+                this.error(`Error get Parse Data:${result.answer.error}`);
+            }
+        } catch {
+            this.log.error(`Parse error DATA${JSON.stringify(body)}`);
+            this.reAuth();
+        }
+    }
+
+    /**
+     * Writes all states of one vehicle.
+     *
+     * @param device data of the vehicle
+     * @param skey skey of the answer
+     */
+    private async writeDevice(device: StarlineDevice, skey: string | undefined): Promise<void> {
+        for (const key of Object.keys(STATES)) {
+            await this.writeState(device.alias, key, this.readValue(key, device, skey), key === 'alias');
+        }
+    }
+
+    /**
+     * Reads the value of one state from the data of a vehicle.
+     * Throws when a group like `car_state` is missing, which ends the update like before.
+     *
+     * @param key key in STATES
+     * @param device data of the vehicle
+     * @param skey skey of the answer
+     */
+    private readValue(key: string, device: StarlineDevice, skey: string | undefined): unknown {
+        switch (key) {
+            case 'skey':
+                return skey;
+            case 'balance':
+                return device.balance ? device.balance.active?.value : device.balance;
+            case 'position.longitude':
+                return (device.position as Record<string, unknown>).x;
+            case 'position.latitude':
+                return (device.position as Record<string, unknown>).y;
+        }
+        const [group, field] = key.split('.');
+        if (field === undefined) {
+            return device[group];
+        }
+        return (device[group] as Record<string, unknown>)[field];
+    }
+
+    /**
+     * Creates or updates the object of one state and writes its value.
+     * For the alias state it also creates the control states of a new vehicle or subscribes them.
+     *
+     * @param alias alias of the vehicle
+     * @param key key in STATES
+     * @param value value from StarLine
+     * @param checkControls whether to check the control states of the vehicle
+     */
+    private async writeState(alias: string, key: string, value: unknown, checkControls: boolean): Promise<void> {
+        if (checkControls) {
+            await this.checkControlObjects(alias);
+        }
+        const id = `${alias}.${key}`;
+        const definition = STATES[key];
+        await this.setObjectAsync(id, {
+            type: 'state',
+            common: {
+                name: definition.name ? definition.name : id,
+                type: definition.type,
+                role: definition.role,
+                read: definition.read,
+                write: definition.write,
+            },
+            native: {},
+        });
+        const val = toStateValue(value);
+        await this.setStateAsync(id, val === undefined ? { ack: true } : { val, ack: true });
+    }
+
+    /**
+     * Creates the control states of a vehicle that has no alias object yet, otherwise subscribes them once.
+     *
+     * @param alias alias of the vehicle
+     */
+    private async checkControlObjects(alias: string): Promise<void> {
+        const obj = await this.getObjectAsync(`${alias}.alias`).catch(() => null);
+        if (!obj) {
+            for (const [action, definition] of Object.entries(CONTROL_ACTIONS)) {
+                await this.setObjectAsync(`${alias}.control.${action}`, {
+                    type: 'state',
+                    common: {
+                        name: definition.name || action,
+                        type: definition.type,
+                        role: definition.role,
+                        read: definition.read,
+                        write: definition.write,
+                    },
+                    native: {},
+                });
+                await this.setStateAsync(`${alias}.control.${action}`, { val: false, ack: true });
+            }
+        } else if (!this.subscribed) {
+            this.subscribeStates(`${alias}.control.*`);
+            this.subscribed = true;
+        }
+    }
+
+    /**
+     * Logs in again after 10 minutes.
+     */
+    private reAuth(): void {
+        void this.setState('info.connection', false, true);
+        this.log.error('Re-authorization, and receiving data in 10 minutes.');
+        this.reAuthTimer = this.setTimeout(() => {
+            this.clearTimeout(this.reloadTimer);
+            void this.gotoWeb();
+        }, REAUTH_DELAY);
+    }
+
+    /**
+     * Reads the cookies PHPSESSID and, with `withToken`, userAgentId from the headers of an answer.
+     * Calls `cb` after each cookie it found.
+     *
+     * @param headers headers of the answer
+     * @param withToken whether to read userAgentId too
+     * @param cb called after each cookie that was found
+     */
+    private getSesId(headers: IncomingHttpHeaders, withToken: boolean, cb: () => void): void {
+        this.header = JSON.stringify(headers);
+        const sesPos = this.header.indexOf('PHPSESSID=');
+        if (sesPos === -1) {
+            this.error('failed to get PHPSESSID');
+            return;
+        }
+        const sesId = this.header.substring(sesPos + 'PHPSESSID='.length);
+        const sesEnd = sesId.indexOf(';');
+        if (sesEnd === -1) {
+            this.error('failed to get PHPSESSID');
+            return;
+        }
+        this.sesId = sesId.substring(0, sesEnd);
+        cb();
+        this.log.debug(`PHPSESSID=${this.sesId}`);
+
+        if (withToken) {
+            const tokenPos = this.header.indexOf('userAgentId=');
+            if (tokenPos === -1) {
+                this.error('failed to get userAgentId');
+                return;
+            }
+            const token = this.header.substring(tokenPos + 'userAgentId='.length);
+            const tokenEnd = token.indexOf(';');
+            if (tokenEnd === -1) {
+                this.error('failed to get userAgentId');
+                return;
+            }
+            this.userAgentId = token.substring(0, tokenEnd);
+            cb();
+            this.log.debug(`userAgentId=${this.userAgentId}`);
+        }
+    }
+
+    /**
+     * Sends a command to a vehicle and reads its data 10 seconds later.
+     *
+     * @param deviceId ID of the vehicle at StarLine
+     * @param action key in CONTROL_ACTIONS
+     * @param value value of the command
+     */
+    private async sendCommand(deviceId: number, action: string, value: ioBroker.StateValue): Promise<void> {
+        let path = `/device/${deviceId}/executeCommand`;
+        let postData: string;
+        switch (action) {
+            case 'checkballance':
+                path = '/device/balance';
+                postData = stringify({ device_id: deviceId });
+                break;
+            case 'checktemp':
+                path = '/device/batteryTemperature';
+                postData = stringify({ device_id: deviceId });
+                break;
+            default:
+                postData = stringify({ action, value, password: '' });
+        }
+        let res: HttpResponse;
+        try {
+            res = await request(
+                path,
+                'POST',
+                {
+                    Host: HOST,
+                    'User-Agent': USER_AGENT,
+                    Accept: 'application/json, text/javascript, */*; q=0.01',
+                    'Accept-Language': 'ru-RU,ru;q=0.8,en-US;q=0.5,en;q=0.3',
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    Referer: `https://${HOST}/site/map`,
+                    'Content-Length': Buffer.byteLength(postData),
+                    Cookie: `PHPSESSID=${this.sesId}; userAgentId=${this.userAgentId}; lang=ru;`,
+                    Connection: 'keep-alive',
+                },
+                postData,
+            );
+        } catch (e) {
+            this.log.error(`Error: send_command - ${String(e)}`);
+            return;
+        }
+        this.log.debug(`send_command - response from the server statusCode: ${res.statusCode}`);
+        try {
+            const result = JSON.parse(res.body) as CommandResponse;
+            if (result.state) {
+                this.log.info(
+                    `It sent command: Device number - ${deviceId} * Command - ${action} * Value - ${String(value)}`,
+                );
+            } else {
+                this.log.info(`Error sending command - ${result.desc.action[0]}`);
+            }
+        } catch (e) {
+            this.log.error(
+                `Send command. Parsing error: ${JSON.stringify(e)}. Incoming data: ${JSON.stringify(res.body)}`,
+            );
+        }
+        this.setTimeout(() => {
+            this.clearTimeout(this.reloadTimer);
+            void this.getData();
+        }, REFRESH_AFTER_COMMAND);
+    }
+
+    /**
+     * Logs an error and logs in again later.
+     *
+     * @param message error message
+     */
+    private error(message: string): void {
+        this.log.error(`ERROR ${message}`);
+        this.reAuth();
+    }
+}
+
+if (require.main !== module) {
+    // Export the constructor in compact mode
+    module.exports = (options: Partial<utils.AdapterOptions> | undefined) => new Starline(options);
+} else {
+    // otherwise start the instance directly
+    (() => new Starline())();
+}

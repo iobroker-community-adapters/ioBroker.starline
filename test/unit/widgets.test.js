@@ -1,6 +1,6 @@
 'use strict';
 
-const { expect } = require('chai');
+const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
@@ -63,38 +63,38 @@ describe('legacy VIS widget behavior', () => {
             oid_gsm_lvl: 21, oid_gps_lvl: 14, oid_position_sat_qty: 8, oid_status: 1,
         });
         h.vis.binds.starline.createWidgetStatus('status', 'view', data, {});
-        expect(h.select('.ctemp_value').text).to.equal(0);
-        expect(h.select('.etemp_value').text).to.equal(-4);
-        expect(h.select('.battery_value').text).to.equal(12.6);
-        expect(h.select('.gsm-status').attrs['data-level']).to.equal(4);
-        expect(h.select('.gps-status').attrs['data-level']).to.equal(3);
-        expect(h.select('.menu-status').classes.has('on')).to.equal(true);
+        assert.equal(h.select('.ctemp_value').text, 0);
+        assert.equal(h.select('.etemp_value').text, -4);
+        assert.equal(h.select('.battery_value').text, 12.6);
+        assert.equal(h.select('.gsm-status').attrs['data-level'], 4);
+        assert.equal(h.select('.gps-status').attrs['data-level'], 3);
+        assert.equal(h.select('.menu-status').classes.has('on'), true);
         h.update(data, 'oid_status', 2);
-        expect(h.select('.menu-status').classes.has('off')).to.equal(true);
+        assert.equal(h.select('.menu-status').classes.has('off'), true);
         h.update(data, 'oid_balance', 20);
-        expect(h.select('.balance_icon').classes.has('blink_me')).to.equal(true);
-        expect(h.commands).to.deep.equal([]);
+        assert.equal(h.select('.balance_icon').classes.has('blink_me'), true);
+        assert.deepEqual(h.commands, []);
     });
 
     it('shows and blinks armed alarm indicators without an out-of-scope arm variable', () => {
         const h = widgetHarness();
         const data = h.dataFor(h.vis.binds.starline.states, { oid_car_state_arm: 1, oid_alr_state_hood: 1 });
         h.vis.binds.starline.createWidgetStatus('status', 'view', data, {});
-        expect(h.select('.car-hood-red').attrs.style).to.equal('opacity: 1');
-        expect(h.select('.car-hood-red').classes.has('blink_me')).to.equal(true);
+        assert.equal(h.select('.car-hood-red').attrs.style, 'opacity: 1');
+        assert.equal(h.select('.car-hood-red').classes.has('blink_me'), true);
         h.update(data, 'oid_alr_state_hood', 0);
-        expect(h.select('.car-hood-red').attrs.style).to.equal('opacity: 0');
-        expect(h.select('.car-hood-red').classes.has('blink_me')).to.equal(false);
+        assert.equal(h.select('.car-hood-red').attrs.style, 'opacity: 0');
+        assert.equal(h.select('.car-hood-red').classes.has('blink_me'), false);
     });
 
     it('shows open doors without alarm blinking while disarmed', () => {
         const h = widgetHarness();
         const data = h.dataFor(h.vis.binds.starline.states, { oid_car_state_door: 1 });
         h.vis.binds.starline.createWidgetStatus('status', 'view', data, {});
-        expect(h.select('.car-doors').attrs.style).to.equal('opacity: 1');
-        expect(h.select('.car-doors').classes.has('blink_me')).to.equal(false);
+        assert.equal(h.select('.car-doors').attrs.style, 'opacity: 1');
+        assert.equal(h.select('.car-doors').classes.has('blink_me'), false);
         h.update(data, 'oid_car_state_door', 0);
-        expect(h.select('.car-doors').attrs.style).to.equal('opacity: 0');
+        assert.equal(h.select('.car-doors').attrs.style, 'opacity: 0');
     });
 
     it('keeps balance and temperature request button IDs and payloads', () => {
@@ -103,7 +103,7 @@ describe('legacy VIS widget behavior', () => {
         h.vis.binds.starline.createWidgetStatus('status', 'view', data, {});
         h.select('li.balance').handler();
         h.select('li.ctemp, li.etemp').handler();
-        expect(h.commands).to.deep.equal([[data.oid_checkballance, 1], [data.oid_checktemp, 1]]);
+        assert.deepEqual(h.commands, [[data.oid_checkballance, 1], [data.oid_checktemp, 1]]);
     });
 
     it('keeps control command IDs, numeric values and toggle behavior after state updates', () => {
@@ -114,16 +114,16 @@ describe('legacy VIS widget behavior', () => {
             h.select(`.control-icon-${name}`).handler();
             h.update(data, `oid_car_state_${state}`, 1);
             h.select(`.control-icon-${name}`).handler();
-            expect(h.commands.slice(-2)).to.deep.equal([[data[`oid_control_${name}`], 1], [data[`oid_control_${name}`], 0]]);
+            assert.deepEqual(h.commands.slice(-2), [[data[`oid_control_${name}`], 1], [data[`oid_control_${name}`], 0]]);
         }
         for (const name of ['hijack', 'poke', 'update_position', 'out']) {
             h.select(`.control-icon-${name}`).handler();
-            expect(h.commands.at(-1)).to.deep.equal([data[`oid_control_${name}`], 1]);
+            assert.deepEqual(h.commands.at(-1), [data[`oid_control_${name}`], 1]);
         }
         h.select('.control-icon-valet').handler();
         h.update(data, 'oid_control_valet', 1);
         h.select('.control-icon-valet').handler();
-        expect(h.commands.slice(-2)).to.deep.equal([[data.oid_control_valet, 1], [data.oid_control_valet, 0]]);
+        assert.deepEqual(h.commands.slice(-2), [[data.oid_control_valet, 1], [data.oid_control_valet, 0]]);
     });
 
     it('preserves the existing Webasto command sequence', () => {
@@ -133,7 +133,7 @@ describe('legacy VIS widget behavior', () => {
         h.select('.control-icon-webasto').handler();
         h.update(data, 'oid_car_state_webasto', 1);
         h.select('.control-icon-webasto').handler();
-        expect(h.commands).to.deep.equal([1, 1, 1, 0].map(value => [data.oid_control_webasto, value]));
+        assert.deepEqual(h.commands, [1, 1, 1, 0].map(value => [data.oid_control_webasto, value]));
     });
 
     it('retries missing widget containers without sending commands or subscribing early', () => {
@@ -141,17 +141,17 @@ describe('legacy VIS widget behavior', () => {
         h.absent.add('#missing');
         h.vis.binds.starline.createWidgetStatus('missing', 'view', {}, {});
         h.vis.binds.starline.createWidgetControl('missing', 'view', {}, {});
-        expect(h.retries.map(retry => retry.delay)).to.deep.equal([100, 100]);
-        expect(h.subscriptions.size).to.equal(0);
-        expect(h.commands).to.deep.equal([]);
+        assert.deepEqual(h.retries.map(retry => retry.delay), [100, 100]);
+        assert.equal(h.subscriptions.size, 0);
+        assert.deepEqual(h.commands, []);
     });
 
     it('ignores unselected state bindings', () => {
         const h = widgetHarness();
         h.vis.binds.starline.createWidgetStatus('status', 'view', { oid_alias: 'nothing_selected' }, {});
         h.vis.binds.starline.createWidgetControl('control', 'view', {}, {});
-        expect(h.subscriptions.size).to.equal(0);
-        expect(h.commands).to.deep.equal([]);
+        assert.equal(h.subscriptions.size, 0);
+        assert.deepEqual(h.commands, []);
     });
 
     it('keeps editor callbacks compatible and updates only existing matching objects', () => {
@@ -161,9 +161,9 @@ describe('legacy VIS widget behavior', () => {
         h.vis.objects['starline.0.car.ctemp'] = {};
         h.vis.objects['starline.0.car.control.arm'] = {};
         const widget = h.vis.binds.starline;
-        expect(Array.from(widget.changeOid('widget', 'view', 'starline.0.car.alias', 'oid_alias', false))).to.deep.equal(['oid_ctemp']);
-        expect(Array.from(widget.changeOid2('widget', 'view', 'starline.0.car.alias', 'oid_alias', false))).to.deep.equal(['oid_control_arm']);
-        expect(h.vis.widgets.widget.data.oid_ctemp).to.equal('starline.0.car.ctemp');
-        expect(h.vis.views.view.widgets.widget.data.oid_control_arm).to.equal('starline.0.car.control.arm');
+        assert.deepEqual(Array.from(widget.changeOid('widget', 'view', 'starline.0.car.alias', 'oid_alias', false)), ['oid_ctemp']);
+        assert.deepEqual(Array.from(widget.changeOid2('widget', 'view', 'starline.0.car.alias', 'oid_alias', false)), ['oid_control_arm']);
+        assert.equal(h.vis.widgets.widget.data.oid_ctemp, 'starline.0.car.ctemp');
+        assert.equal(h.vis.views.view.widgets.widget.data.oid_control_arm, 'starline.0.car.control.arm');
     });
 });
