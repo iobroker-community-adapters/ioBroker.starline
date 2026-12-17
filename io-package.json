@@ -150,13 +150,26 @@
   "native": {
     "login": "",
     "password": "",
-    "interval": 60000
+    "interval": 60000,
+    "legacyEnabled": true,
+    "openApiEnabled": false,
+    "openApiAppId": "",
+    "openApiAppSecret": "",
+    "openApiLogin": "",
+    "openApiPassword": "",
+    "openApiPollInterval": 180000,
+    "openApiRequestBudget": 800
   },
   "protectedNative": [
-    "password"
+    "password",
+    "openApiAppSecret",
+    "openApiPassword",
+    "openApiLogin"
   ],
   "encryptedNative": [
-    "password"
+    "password",
+    "openApiAppSecret",
+    "openApiPassword"
   ],
   "objects": [],
   "instanceObjects": [

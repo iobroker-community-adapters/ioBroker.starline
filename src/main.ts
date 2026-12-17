@@ -8,6 +8,7 @@ import { stringify } from 'node:querystring';
 import * as utils from '@iobroker/adapter-core';
 
 import { CONTROL_ACTIONS, STATES } from './lib/objects';
+import { OpenApiRuntime } from './lib/openapi/runtime';
 
 const HOST = 'starline-online.ru';
 /** Polling interval when the configured one is not a positive number */
@@ -120,6 +121,7 @@ class Starline extends utils.Adapter {
     private readonly knownVehicles = new Set<string>();
     /** IDs of the state objects written since the start */
     private readonly knownObjects = new Set<string>();
+    private openApi: OpenApiRuntime | undefined;
     private reloadTimer: ioBroker.Timeout | undefined;
     private reAuthTimer: ioBroker.Timeout | undefined;
 
@@ -131,6 +133,9 @@ class Starline extends utils.Adapter {
         this.on('ready', this.onReady.bind(this));
         this.on('stateChange', this.onStateChange.bind(this));
         this.on('unload', this.onUnload.bind(this));
+        this.on('message', message => {
+            void this.openApi?.handleMessage(message).catch(() => this.log.warn('Open API: MESSAGE_ERROR'));
+        });
     }
 
     /**
@@ -138,7 +143,10 @@ class Starline extends utils.Adapter {
      */
     private async onReady(): Promise<void> {
         await this.migratePassword();
-        if (this.config.login && this.config.password) {
+        this.openApi = new OpenApiRuntime(this);
+        if (this.config.legacyEnabled === false) {
+            await this.setStateAsync('info.connection', { val: false, ack: true });
+        } else if (this.config.login && this.config.password) {
             const interval = Number(this.config.interval);
             this.pollInterval = interval > 0 ? interval : DEFAULT_INTERVAL;
             // the commands of all vehicles, also of those added later
@@ -147,6 +155,7 @@ class Starline extends utils.Adapter {
         } else {
             this.log.error('Error! Is not set LOGIN and PASSWORD!');
         }
+        await this.openApi.start().catch(() => this.log.warn('Open API: START_ERROR'));
     }
 
     /**
@@ -182,13 +191,15 @@ class Starline extends utils.Adapter {
      *
      * @param callback - must be called under any circumstances
      */
-    private onUnload(callback: () => void): void {
+    private async onUnload(callback: () => void): Promise<void> {
         this.clearTimeout(this.reloadTimer);
         this.clearTimeout(this.reAuthTimer);
         try {
+            await this.openApi?.stop();
             this.log.debug('cleaned everything up...');
-            callback();
         } catch {
+            this.log.warn('Open API: STOP_ERROR');
+        } finally {
             callback();
         }
     }
@@ -201,6 +212,13 @@ class Starline extends utils.Adapter {
      */
     private async onStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
         if (!id || !state || state.ack) {
+            return;
+        }
+        if (this.openApi?.ownsState(id)) {
+            await this.openApi.handleStateChange(id, state);
+            return;
+        }
+        if (this.config.legacyEnabled === false) {
             return;
         }
         const parts = id.split('.');

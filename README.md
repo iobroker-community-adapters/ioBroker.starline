@@ -26,6 +26,10 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
    - Request vehicle coordinates
    - Disable shock and tilt sensors
 
+## Optional OpenAPI connection
+
+The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It is disabled by default and requires your own developer application. See [setup, states and request accounting](docs/openapi.md).
+
 ## Changelog
 
 <!--

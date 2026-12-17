@@ -11,6 +11,15 @@ declare global {
             password: string;
             /** Polling interval in ms; the old HTML settings page stored it as a string */
             interval: number | string;
+            /** Undefined keeps the existing Web connection enabled on upgrades. */
+            legacyEnabled?: boolean;
+            openApiEnabled?: boolean;
+            openApiAppId?: string;
+            openApiAppSecret?: string;
+            openApiLogin?: string;
+            openApiPassword?: string;
+            openApiPollInterval?: number;
+            openApiRequestBudget?: number;
         }
     }
 }
