@@ -121,13 +121,58 @@ describe('adapter with a simulated StarLine server', () => {
     });
 
     it('logs in again after 10 minutes when the answer cannot be parsed', async () => {
-        const server = starlineServer({ result: 1, answer: { devices: [{ alias: 'car', device_id: 1 }] } });
+        const server = starlineServer({}, { 'GET /device?': { body: '<html>maintenance</html>' } });
         const adapter = await start(server);
 
         sinon.assert.calledWithMatch(adapter.log.error, /^Parse error DATA/);
         assert.deepEqual(adapter.states['info.connection'], { val: false, ack: true });
         const [reAuth] = adapter.pendingTimers();
         assert.equal(reAuth.ms, 600000);
+    });
+
+    it('reads the details of each vehicle when the list has no car_state (#224)', async () => {
+        const { car_state, car_alr_state, services, position, ...listed } = fullDevice();
+        const server = starlineServer(
+            { result: 1, answer: { devices: [{ alias: 'car', device_id: 12345, status: 1 }] } },
+            {
+                'GET /device/12345': {
+                    body: JSON.stringify({ ...listed, alias: 'renamed', car_state, car_alr_state, services, position }),
+                },
+            },
+        );
+        const adapter = await start(server);
+
+        const details = server.calls.find(call => call.path === '/device/12345');
+        assert.match(details.headers.Cookie, /PHPSESSID=session2; userAgentId=token1;/);
+        assert.equal(adapter.states['car.alias'].val, 'car');
+        assert.equal(adapter.states['car.car_state.arm'].val, true);
+        assert.equal(adapter.states['car.car_state.hbrake'].val, true);
+        assert.equal(adapter.states['car.position.longitude'].val, 44.0);
+        assert.equal(adapter.states['car.services.control'].val, 1);
+        assert.equal(adapter.states['car.battery'].val, 12.6);
+        assert.equal(adapter.objects['renamed.alias'], undefined);
+        sinon.assert.neverCalledWithMatch(adapter.log.error, /Parse error/);
+        assert.equal(adapter.pendingTimers()[0].ms, 30000);
+    });
+
+    it('does not read details when the list still contains them', async () => {
+        const server = starlineServer({ result: 1, answer: { devices: [fullDevice()] } });
+        await start(server);
+        assert.equal(server.calls.filter(call => call.path === '/device/12345').length, 0);
+    });
+
+    it('writes the data of the list and keeps polling when the details cannot be read', async () => {
+        const server = starlineServer(
+            { result: 1, answer: { devices: [{ alias: 'car', device_id: 12345, status: 1 }] } },
+            { 'GET /device/12345': { statusCode: 500, body: 'error' } },
+        );
+        const adapter = await start(server);
+
+        sinon.assert.calledWithMatch(adapter.log.error, /^Failed to get detailed data for device car: 500/);
+        assert.equal(adapter.states['car.status'].val, 1);
+        assert.equal(adapter.states['car.car_state.arm'].val, null);
+        assert.deepEqual(adapter.states['info.connection'], { val: true, ack: true });
+        assert.equal(adapter.pendingTimers()[0].ms, 30000);
     });
 
     it('sends a command with the device ID and starts the engine with value 1', async () => {

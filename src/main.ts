@@ -93,6 +93,16 @@ function toStateValue(value: unknown): ioBroker.StateValue | undefined {
     return JSON.stringify(value);
 }
 
+/**
+ * Reads a field of a group like `car_state`; `undefined` when the group is missing.
+ *
+ * @param group group of the device data
+ * @param field name of the field
+ */
+function readField(group: unknown, field: string): unknown {
+    return group && typeof group === 'object' ? (group as Record<string, unknown>)[field] : undefined;
+}
+
 class Starline extends utils.Adapter {
     /** Session cookie PHPSESSID */
     private sesId = '';
@@ -289,8 +299,10 @@ class Starline extends utils.Adapter {
         try {
             const result = JSON.parse(body) as DeviceListResponse;
             if (result.result) {
-                for (const device of result.answer.devices) {
-                    this.log.debug(`device- ${device.alias}`);
+                for (const listed of result.answer.devices) {
+                    this.log.debug(`device- ${listed.alias}`);
+                    // Since 2025 the list contains no car_state, position etc. any more (#224)
+                    const device = listed.car_state ? listed : await this.getDeviceDetails(listed);
                     await this.writeDevice(device, result.answer.skey);
                 }
                 this.log.info(`Data received restart in ${this.pollInterval / 1000} sec.`);
@@ -307,6 +319,44 @@ class Starline extends utils.Adapter {
     }
 
     /**
+     * Reads the details of a vehicle (car_state, car_alr_state, services, position, ...) with `GET /device/<id>`
+     * and merges them into its entry of the list. Returns the entry of the list when that fails.
+     *
+     * @param listed entry of the vehicle in the answer of `GET /device`
+     */
+    private async getDeviceDetails(listed: StarlineDevice): Promise<StarlineDevice> {
+        let res: HttpResponse;
+        try {
+            res = await request(`/device/${String(listed.device_id)}`, 'GET', {
+                Host: HOST,
+                'User-Agent': USER_AGENT,
+                Accept: 'application/json, text/javascript, */*; q=0.01',
+                'Accept-Language': 'ru-RU,ru;q=0.8,en-US;q=0.5,en;q=0.3',
+                Referer: `https://${HOST}/site/map`,
+                Cookie: `PHPSESSID=${this.sesId}; userAgentId=${this.userAgentId}; lang=ru;`,
+                Connection: 'keep-alive',
+                'X-Requested-With': 'XMLHttpRequest',
+            });
+        } catch (e) {
+            this.log.error(`Error getting detailed data for device ${listed.alias}: ${String(e)}`);
+            return listed;
+        }
+        if (res.statusCode !== 200) {
+            this.log.error(`Failed to get detailed data for device ${listed.alias}: ${res.statusCode}`);
+            return listed;
+        }
+        try {
+            const details = JSON.parse(res.body) as Record<string, unknown>;
+            this.log.debug(`Received detailed data for ${listed.alias}: ${res.body}`);
+            // the alias of the list stays, it is part of the object IDs
+            return { ...listed, ...details, alias: listed.alias };
+        } catch (e) {
+            this.log.error(`Error parsing detailed device data: ${e instanceof Error ? e.message : String(e)}`);
+            return listed;
+        }
+    }
+
+    /**
      * Writes all states of one vehicle.
      *
      * @param device data of the vehicle
@@ -319,8 +369,7 @@ class Starline extends utils.Adapter {
     }
 
     /**
-     * Reads the value of one state from the data of a vehicle.
-     * Throws when a group like `car_state` is missing, which ends the update like before.
+     * Reads the value of one state from the data of a vehicle; `undefined` when StarLine did not send it.
      *
      * @param key key in STATES
      * @param device data of the vehicle
@@ -333,15 +382,15 @@ class Starline extends utils.Adapter {
             case 'balance':
                 return device.balance ? device.balance.active?.value : device.balance;
             case 'position.longitude':
-                return (device.position as Record<string, unknown>).x;
+                return readField(device.position, 'x');
             case 'position.latitude':
-                return (device.position as Record<string, unknown>).y;
+                return readField(device.position, 'y');
         }
         const [group, field] = key.split('.');
         if (field === undefined) {
             return device[group];
         }
-        return (device[group] as Record<string, unknown>)[field];
+        return readField(device[group], field);
     }
 
     /**
