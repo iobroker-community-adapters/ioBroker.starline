@@ -240,6 +240,50 @@ describe('adapter with a simulated StarLine server', () => {
         assert.equal(adapter.setStateAsync.getCalls().filter(call => call.args[0] === 'car.battery').length, 2);
     });
 
+    describe('password stored as plain text before encryptedNative', () => {
+        /**
+         * Starts an adapter whose instance object holds `stored` as password.
+         * js-controller gives the adapter `decrypted`, the result of decrypting `stored`.
+         *
+         * @param {string} stored password in the instance object
+         * @param {string} decrypted password in adapter.config
+         * @param {string} secret system secret
+         */
+        async function startWithStoredPassword(stored, decrypted, secret) {
+            const server = starlineServer({ result: 1, answer: { devices: [fullDevice()] } });
+            const { createAdapter } = loadAdapter({ https: server });
+            const adapter = createAdapter();
+            adapter.config = { login: 'user', password: decrypted, interval: 30000 };
+            adapter.foreignObjects['system.adapter.starline.0'] = { native: { login: 'user', password: stored } };
+            adapter.foreignObjects['system.config'] = { native: { secret } };
+            await adapter.trigger('ready');
+            await settle();
+            const login = server.calls.find(call => call.path === '/rest/security/login');
+            return { adapter, password: login && JSON.parse(login.body).password };
+        }
+
+        const secret = 'a1'.repeat(24);
+
+        it('logs in with the plain text and stores it encrypted', async () => {
+            const { adapter, password } = await startWithStoredPassword('secret', '\u0012garbage', secret);
+            assert.equal(password, 'secret');
+            sinon.assert.calledOnceWithExactly(adapter.updateConfig, { password: 'secret' });
+            assert.equal(adapter.foreignObjects['system.adapter.starline.0'].native.password, '$/aes-192-cbc:secret');
+        });
+
+        it('leaves an encrypted password alone', async () => {
+            const { adapter, password } = await startWithStoredPassword('$/aes-192-cbc:00:11', 'secret', secret);
+            assert.equal(password, 'secret');
+            sinon.assert.notCalled(adapter.updateConfig);
+        });
+
+        it('leaves the password alone with an old secret, which encrypts without prefix', async () => {
+            const { adapter, password } = await startWithStoredPassword('0a1b', 'secret', 'short');
+            assert.equal(password, 'secret');
+            sinon.assert.notCalled(adapter.updateConfig);
+        });
+    });
+
     it('sends a command with the device ID and starts the engine with value 1', async () => {
         const server = starlineServer(
             { result: 1, answer: { devices: [fullDevice()] } },

@@ -45,6 +45,16 @@ function createAdapterClass() {
                     native: { ...old.native, ...obj.native },
                 };
             });
+            /** Objects of other namespaces by ID, e.g. system.adapter.starline.0 */
+            this.foreignObjects = {};
+            this.getForeignObjectAsync = sinon.spy(async id => this.foreignObjects[id] ?? null);
+            this.updateConfig = sinon.spy(async newConfig => {
+                const id = `system.adapter.${this.namespace}`;
+                const obj = this.foreignObjects[id] ?? { native: {} };
+                // stands for the encryption of js-controller
+                const encrypted = { ...newConfig, password: `$/aes-192-cbc:${newConfig.password}` };
+                this.foreignObjects[id] = { ...obj, native: { ...obj.native, ...encrypted } };
+            });
             this.subscribeStates = sinon.stub();
             this.setTimeout = sinon.spy((callback, ms) => {
                 const timer = { callback, ms, cleared: false };

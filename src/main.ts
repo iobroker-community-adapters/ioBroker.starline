@@ -17,6 +17,9 @@ const REAUTH_DELAY = 600_000;
 /** Wait time between a command and the next data update */
 const REFRESH_AFTER_COMMAND = 10_000;
 
+/** Prefix of values that js-controller encrypted with a current system secret */
+const ENCRYPTED_PREFIX = '$/aes-192-cbc:';
+
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 6.1; WOW64; rv:44.0) Gecko/20100101 Firefox/44.0';
 
 interface HttpResponse {
@@ -133,7 +136,8 @@ class Starline extends utils.Adapter {
     /**
      * Starts the login when user and password are set.
      */
-    private onReady(): void {
+    private async onReady(): Promise<void> {
+        await this.migratePassword();
         if (this.config.login && this.config.password) {
             const interval = Number(this.config.interval);
             this.pollInterval = interval > 0 ? interval : DEFAULT_INTERVAL;
@@ -142,6 +146,34 @@ class Starline extends utils.Adapter {
             void this.gotoWeb();
         } else {
             this.log.error('Error! Is not set LOGIN and PASSWORD!');
+        }
+    }
+
+    /**
+     * Up to version 1.2 the password was stored as plain text. With `password` in encryptedNative,
+     * js-controller decrypts that plain text into garbage when the adapter starts, and js-controller does
+     * not encrypt existing values when an adapter adds encryptedNative.
+     * When the stored value is not encrypted, use it and store it encrypted.
+     */
+    private async migratePassword(): Promise<void> {
+        try {
+            const instance = await this.getForeignObjectAsync(`system.adapter.${this.namespace}`);
+            const stored: unknown = instance?.native?.password;
+            if (typeof stored !== 'string' || !stored || stored.startsWith(ENCRYPTED_PREFIX)) {
+                return;
+            }
+            const systemConfig = await this.getForeignObjectAsync('system.config');
+            const secret: unknown = systemConfig?.native?.secret;
+            if (typeof secret !== 'string' || !/^[0-9a-f]{48}$/.test(secret)) {
+                // with an old secret, encrypted values have no prefix and look like plain text
+                return;
+            }
+            this.config.password = stored;
+            this.log.info('The password is stored encrypted from now on');
+            // encrypts all attributes of encryptedNative; js-controller restarts the instance afterwards
+            await this.updateConfig({ password: stored });
+        } catch (e) {
+            this.log.warn(`Cannot check whether the password is stored encrypted: ${String(e)}`);
         }
     }
 

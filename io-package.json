@@ -139,6 +139,12 @@
     "password": "",
     "interval": 60000
   },
+  "protectedNative": [
+    "password"
+  ],
+  "encryptedNative": [
+    "password"
+  ],
   "objects": [],
   "instanceObjects": [
     {
