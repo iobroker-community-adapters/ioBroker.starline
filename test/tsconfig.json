@@ -1,21 +1,11 @@
+// Type checking of the JavaScript tests
 {
     "extends": "../tsconfig.json",
     "compilerOptions": {
-        "types": [
-            "node",
-            "mocha",
-            "chai",
-            "chai-as-promised",
-            "sinon-chai"
-        ]
+        "allowJs": true,
+        "checkJs": true,
+        "noImplicitAny": false,
+        "types": ["node", "mocha"]
     },
-    "include": [
-        "./**/*.js",
-        "../**/*.test.js"
-    ],
-    "exclude": [
-        "../node_modules",
-        "../admin",
-        "../widgets"
-    ]
+    "include": ["./**/*.js"]
 }

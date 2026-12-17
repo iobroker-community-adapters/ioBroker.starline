@@ -88,14 +88,15 @@
       "it": "Adattatore per allarme auto StarLine Telematics 2.0",
       "es": "Adaptador para alarma de coche StarLine Telematics 2.0",
       "pl": "Adapter do alarmu samochodowego StarLine Telematics 2.0",
-      "zh-cn": "汽车警报器适配器StarLine Telematics 2.0"
+      "zh-cn": "汽车警报器适配器StarLine Telematics 2.0",
+      "uk": "Адаптер для автосигналізації StarLine Telematics 2.0"
     },
     "licenseInformation": {
       "license": "MIT",
       "type": "free"
     },
     "authors": [
-      "instalator",
+      "instalator <vvvalt@mail.ru>",
       "iobroker-community-adapters <iobroker-community-adapters@gmx.de>"
     ],
     "platform": "Javascript/Node.js",
@@ -103,6 +104,7 @@
     "icon": "logo-192x192.png",
     "enabled": false,
     "compact": true,
+    "nogit": true,
     "extIcon": "https://raw.githubusercontent.com/instalator/ioBroker.starline/master/admin/logo-192x192.png",
     "keywords": [
       "starline",
@@ -111,6 +113,8 @@
     "readme": "https://github.com/instalator/ioBroker.starline/blob/master/README.md",
     "loglevel": "info",
     "tier": 2,
+    "connectionType": "cloud",
+    "dataSource": "poll",
     "type": "vehicle",
     "restartAdapters": [
       "vis",
@@ -127,7 +131,7 @@
       }
     ],
     "adminUI": {
-      "config": "materialize"
+      "config": "json"
     }
   },
   "native": {
@@ -135,6 +139,12 @@
     "password": "",
     "interval": 60000
   },
+  "protectedNative": [
+    "password"
+  ],
+  "encryptedNative": [
+    "password"
+  ],
   "objects": [],
   "instanceObjects": [
     {

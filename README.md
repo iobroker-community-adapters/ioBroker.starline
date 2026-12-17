@@ -34,6 +34,14 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
 -->
 
 ### **WORK IN PROGRESS**
+- (GermanBluefox) Fixed: vehicle data is read again after the change of the StarLine API (#224)
+- (GermanBluefox) Fixed: commands to a second vehicle and commands right after the start were not sent
+- (GermanBluefox) Fixed: the number of requests no longer grows with every new login
+- (GermanBluefox) Fixed: successful commands are no longer logged as "Parsing error" (#115)
+- (GermanBluefox) Fixed: history settings of the states are kept, position.latitude has the role value.gps.latitude
+- (GermanBluefox) The password is stored encrypted; a stored password is converted at the first start
+- (GermanBluefox) Settings page migrated to jsonConfig
+- (GermanBluefox) Adapter rewritten in TypeScript; it can no longer be installed from GitHub, only from npm
 - (copilot) Adapter requires node.js >= 22.19.0 now
 - (copilot) Adapter requires node.js >= 22 now
 - (iobroker-bot) Adapter requires node.js >= 20 now.
