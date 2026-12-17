@@ -175,6 +175,32 @@ describe('adapter with a simulated StarLine server', () => {
         assert.equal(adapter.pendingTimers()[0].ms, 30000);
     });
 
+    it('starts one update loop after logging in again', async () => {
+        let listRequests = 0;
+        const server = starlineServer(
+            {},
+            {
+                'GET /device?': () => {
+                    listRequests++;
+                    return listRequests === 1
+                        ? { statusCode: 500, body: '' }
+                        : { body: JSON.stringify({ result: 1, answer: { devices: [fullDevice()] } }) };
+                },
+            },
+        );
+        const adapter = await start(server);
+        sinon.assert.calledWithExactly(adapter.log.error, 'get_data - response statusCode: 500');
+
+        const [reAuth] = adapter.pendingTimers();
+        assert.equal(reAuth.ms, 600000);
+        await adapter.runTimer(reAuth);
+        await settle();
+
+        assert.equal(listRequests, 2);
+        assert.equal(adapter.pendingTimers().length, 1);
+        assert.deepEqual(adapter.states['info.connection'], { val: true, ack: true });
+    });
+
     it('sends a command with the device ID and starts the engine with value 1', async () => {
         const server = starlineServer(
             { result: 1, answer: { devices: [fullDevice()] } },

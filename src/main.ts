@@ -207,11 +207,11 @@ class Starline extends utils.Adapter {
             return;
         }
         this.log.debug(`goto_web - response from the server statusCode: ${res.statusCode}`);
-        this.getSesId(res.headers, false, () => {
+        if (this.getSesId(res.headers, false)) {
             this.log.debug(`goto_web-cookie: ${this.header}`);
             this.log.debug(`auth_web (sesId)${this.sesId}`);
-            void this.authWeb();
-        });
+            await this.authWeb();
+        }
     }
 
     /**
@@ -248,15 +248,15 @@ class Starline extends utils.Adapter {
             return;
         }
         this.log.debug(`auth_web - response from the server statusCode: ${res.statusCode}`);
-        this.getSesId(res.headers, true, () => {
-            if (this.userAgentId && this.sesId) {
-                this.log.debug(`auth_web-cookie: ${this.header}`);
-                this.log.debug(`get_data (phpsesid) ${this.sesId}`);
-                this.log.debug(`get_data (token) ${this.userAgentId}`);
-                void this.setState('info.connection', true, true);
-                void this.getData();
-            }
-        });
+        // Before, the callback ran after each cookie: after a second login the old userAgentId was still set,
+        // so two update loops started, and they doubled again with every further login.
+        if (this.getSesId(res.headers, true) && this.userAgentId && this.sesId) {
+            this.log.debug(`auth_web-cookie: ${this.header}`);
+            this.log.debug(`get_data (phpsesid) ${this.sesId}`);
+            this.log.debug(`get_data (token) ${this.userAgentId}`);
+            void this.setState('info.connection', true, true);
+            await this.getData();
+        }
     }
 
     /**
@@ -457,6 +457,8 @@ class Starline extends utils.Adapter {
     private reAuth(): void {
         void this.setState('info.connection', false, true);
         this.log.error('Re-authorization, and receiving data in 10 minutes.');
+        // only one pending login, also when several requests fail at the same time
+        this.clearTimeout(this.reAuthTimer);
         this.reAuthTimer = this.setTimeout(() => {
             this.clearTimeout(this.reloadTimer);
             void this.gotoWeb();
@@ -465,45 +467,43 @@ class Starline extends utils.Adapter {
 
     /**
      * Reads the cookies PHPSESSID and, with `withToken`, userAgentId from the headers of an answer.
-     * Calls `cb` after each cookie it found.
+     * Returns false, logs an error and logs in again later when a cookie is missing.
      *
      * @param headers headers of the answer
      * @param withToken whether to read userAgentId too
-     * @param cb called after each cookie that was found
      */
-    private getSesId(headers: IncomingHttpHeaders, withToken: boolean, cb: () => void): void {
+    private getSesId(headers: IncomingHttpHeaders, withToken: boolean): boolean {
         this.header = JSON.stringify(headers);
         const sesPos = this.header.indexOf('PHPSESSID=');
         if (sesPos === -1) {
             this.error('failed to get PHPSESSID');
-            return;
+            return false;
         }
         const sesId = this.header.substring(sesPos + 'PHPSESSID='.length);
         const sesEnd = sesId.indexOf(';');
         if (sesEnd === -1) {
             this.error('failed to get PHPSESSID');
-            return;
+            return false;
         }
         this.sesId = sesId.substring(0, sesEnd);
-        cb();
         this.log.debug(`PHPSESSID=${this.sesId}`);
 
         if (withToken) {
             const tokenPos = this.header.indexOf('userAgentId=');
             if (tokenPos === -1) {
                 this.error('failed to get userAgentId');
-                return;
+                return false;
             }
             const token = this.header.substring(tokenPos + 'userAgentId='.length);
             const tokenEnd = token.indexOf(';');
             if (tokenEnd === -1) {
                 this.error('failed to get userAgentId');
-                return;
+                return false;
             }
             this.userAgentId = token.substring(0, tokenEnd);
-            cb();
             this.log.debug(`userAgentId=${this.userAgentId}`);
         }
+        return true;
     }
 
     /**
