@@ -201,6 +201,19 @@ describe('adapter with a simulated StarLine server', () => {
         assert.deepEqual(adapter.states['info.connection'], { val: true, ack: true });
     });
 
+    it('subscribes the control states of every vehicle from the start', async () => {
+        const server = starlineServer({ result: 1, answer: { devices: [fullDevice('car'), fullDevice('van', 777)] } });
+        const adapter = await start(server);
+
+        sinon.assert.calledOnceWithExactly(adapter.subscribeStates, '*.control.*');
+        assert.equal(Object.keys(adapter.objects).filter(id => id.startsWith('van.control.')).length, 13);
+
+        // the next update does not subscribe again
+        await adapter.runTimer(adapter.pendingTimers()[0]);
+        await settle();
+        sinon.assert.calledOnce(adapter.subscribeStates);
+    });
+
     it('sends a command with the device ID and starts the engine with value 1', async () => {
         const server = starlineServer(
             { result: 1, answer: { devices: [fullDevice()] } },

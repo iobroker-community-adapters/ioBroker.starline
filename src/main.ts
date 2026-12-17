@@ -110,8 +110,6 @@ class Starline extends utils.Adapter {
     private userAgentId = '';
     /** Headers of the last answer as JSON, for debugging */
     private header = '';
-    /** Whether the control states are subscribed */
-    private subscribed = false;
     private pollInterval = DEFAULT_INTERVAL;
     private reloadTimer: ioBroker.Timeout | undefined;
     private reAuthTimer: ioBroker.Timeout | undefined;
@@ -133,6 +131,8 @@ class Starline extends utils.Adapter {
         if (this.config.login && this.config.password) {
             const interval = Number(this.config.interval);
             this.pollInterval = interval > 0 ? interval : DEFAULT_INTERVAL;
+            // the commands of all vehicles, also of those added later
+            this.subscribeStates('*.control.*');
             void this.gotoWeb();
         } else {
             this.log.error('Error! Is not set LOGIN and PASSWORD!');
@@ -424,7 +424,7 @@ class Starline extends utils.Adapter {
     }
 
     /**
-     * Creates the control states of a vehicle that has no alias object yet, otherwise subscribes them once.
+     * Creates the control states of a vehicle that has no alias object yet.
      *
      * @param alias alias of the vehicle
      */
@@ -445,9 +445,6 @@ class Starline extends utils.Adapter {
                 });
                 await this.setStateAsync(`${alias}.control.${action}`, { val: false, ack: true });
             }
-        } else if (!this.subscribed) {
-            this.subscribeStates(`${alias}.control.*`);
-            this.subscribed = true;
         }
     }
 
