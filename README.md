@@ -32,8 +32,7 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-
-### **WORK IN PROGRESS**
+### 2.0.0 (2026-12-17)
 - (GermanBluefox) Fixed: vehicle data is read again after the change of the StarLine API (#224)
 - (GermanBluefox) Fixed: commands to a second vehicle and commands right after the start were not sent
 - (GermanBluefox) Fixed: the number of requests no longer grows with every new login
@@ -57,10 +56,6 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
 
 ### 1.1.1
 * (instalator) fixed send command
-
-### 1.1.0
-* (instalator) fixed auth
-* (instalator) added support admin3
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
