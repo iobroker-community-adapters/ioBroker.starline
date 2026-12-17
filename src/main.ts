@@ -111,6 +111,10 @@ class Starline extends utils.Adapter {
     /** Headers of the last answer as JSON, for debugging */
     private header = '';
     private pollInterval = DEFAULT_INTERVAL;
+    /** Vehicles whose control states were checked since the start */
+    private readonly knownVehicles = new Set<string>();
+    /** IDs of the state objects written since the start */
+    private readonly knownObjects = new Set<string>();
     private reloadTimer: ioBroker.Timeout | undefined;
     private reAuthTimer: ioBroker.Timeout | undefined;
 
@@ -363,8 +367,12 @@ class Starline extends utils.Adapter {
      * @param skey skey of the answer
      */
     private async writeDevice(device: StarlineDevice, skey: string | undefined): Promise<void> {
+        if (!this.knownVehicles.has(device.alias)) {
+            await this.checkControlObjects(device.alias);
+            this.knownVehicles.add(device.alias);
+        }
         for (const key of Object.keys(STATES)) {
-            await this.writeState(device.alias, key, this.readValue(key, device, skey), key === 'alias');
+            await this.writeState(device.alias, key, this.readValue(key, device, skey));
         }
     }
 
@@ -394,31 +402,30 @@ class Starline extends utils.Adapter {
     }
 
     /**
-     * Creates or updates the object of one state and writes its value.
-     * For the alias state it also creates the control states of a new vehicle or subscribes them.
+     * Writes the value of one state. Creates or updates its object once per start; extendObject keeps
+     * settings like common.custom, which setObject on every update replaced.
      *
      * @param alias alias of the vehicle
      * @param key key in STATES
      * @param value value from StarLine
-     * @param checkControls whether to check the control states of the vehicle
      */
-    private async writeState(alias: string, key: string, value: unknown, checkControls: boolean): Promise<void> {
-        if (checkControls) {
-            await this.checkControlObjects(alias);
-        }
+    private async writeState(alias: string, key: string, value: unknown): Promise<void> {
         const id = `${alias}.${key}`;
-        const definition = STATES[key];
-        await this.setObjectAsync(id, {
-            type: 'state',
-            common: {
-                name: definition.name ? definition.name : id,
-                type: definition.type,
-                role: definition.role,
-                read: definition.read,
-                write: definition.write,
-            },
-            native: {},
-        });
+        if (!this.knownObjects.has(id)) {
+            const definition = STATES[key];
+            await this.extendObjectAsync(id, {
+                type: 'state',
+                common: {
+                    name: definition.name ? definition.name : id,
+                    type: definition.type,
+                    role: definition.role,
+                    read: definition.read,
+                    write: definition.write,
+                },
+                native: {},
+            });
+            this.knownObjects.add(id);
+        }
         const val = toStateValue(value);
         await this.setStateAsync(id, val === undefined ? { ack: true } : { val, ack: true });
     }
@@ -432,7 +439,7 @@ class Starline extends utils.Adapter {
         const obj = await this.getObjectAsync(`${alias}.alias`).catch(() => null);
         if (!obj) {
             for (const [action, definition] of Object.entries(CONTROL_ACTIONS)) {
-                await this.setObjectAsync(`${alias}.control.${action}`, {
+                await this.extendObjectAsync(`${alias}.control.${action}`, {
                     type: 'state',
                     common: {
                         name: definition.name || action,

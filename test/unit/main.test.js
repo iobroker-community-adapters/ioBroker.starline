@@ -214,6 +214,30 @@ describe('adapter with a simulated StarLine server', () => {
         sinon.assert.calledOnce(adapter.subscribeStates);
     });
 
+    it('updates the objects once per start and keeps their custom settings', async () => {
+        const server = starlineServer({ result: 1, answer: { devices: [fullDevice()] } });
+        const { createAdapter } = loadAdapter({ https: server });
+        const adapter = createAdapter();
+        adapter.config = { login: 'user', password: 'secret', interval: 30000 };
+        adapter.objects['car.battery'] = {
+            type: 'state',
+            common: { name: 'old', custom: { 'history.0': { enabled: true } } },
+            native: {},
+        };
+        await adapter.trigger('ready');
+        await settle();
+        await adapter.runTimer(adapter.pendingTimers()[0]);
+        await settle();
+
+        sinon.assert.notCalled(adapter.setObjectAsync);
+        const battery = adapter.extendObjectAsync.getCalls().filter(call => call.args[0] === 'car.battery');
+        assert.equal(battery.length, 1);
+        assert.deepEqual(adapter.objects['car.battery'].common.custom, { 'history.0': { enabled: true } });
+        assert.equal(adapter.objects['car.battery'].common.type, 'number');
+        // the second update wrote the states again
+        assert.equal(adapter.setStateAsync.getCalls().filter(call => call.args[0] === 'car.battery').length, 2);
+    });
+
     it('sends a command with the device ID and starts the engine with value 1', async () => {
         const server = starlineServer(
             { result: 1, answer: { devices: [fullDevice()] } },
