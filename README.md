@@ -42,12 +42,7 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
 - (GermanBluefox) The password is stored encrypted; a stored password is converted at the first start
 - (GermanBluefox) Settings page migrated to jsonConfig
 - (GermanBluefox) Adapter rewritten in TypeScript; it can no longer be installed from GitHub, only from npm
-- (copilot) Adapter requires node.js >= 22.19.0 now
-- (copilot) Adapter requires node.js >= 22 now
-- (iobroker-bot) Adapter requires node.js >= 20 now.
-- (copilot) Adapter requires admin >= 7.7.22 now
-- (copilot) Adapter requires js-controller >= 6.0.11 now
-- (copilot) Adapter requires admin >= 7.6.17 now
+- (copilot) Adapter requires node.js >= 22.19.0, js-controller >= 6.0.11 and admin >= 7.7.22 now
 
 ### 1.2.0 (2024-04-28)
 * (mcm1957) Adapter requires node.js >= 18 and js-controller >= 5 now
