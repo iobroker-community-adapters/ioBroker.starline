@@ -110,6 +110,8 @@ describe('adapter with a simulated StarLine server', () => {
         assert.equal(adapter.states['car.position.longitude'].val, 44.0);
         assert.equal(adapter.states['car.position.latitude'].val, 56.3);
         assert.equal(adapter.objects['car.battery'].common.role, 'state');
+        assert.equal(adapter.objects['car.position.longitude'].common.role, 'value.gps.longitude');
+        assert.equal(adapter.objects['car.position.latitude'].common.role, 'value.gps.latitude');
 
         // a new vehicle gets its control states
         assert.equal(Object.keys(adapter.objects).filter(id => id.startsWith('car.control.')).length, 13);

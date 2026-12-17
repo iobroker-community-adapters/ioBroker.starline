@@ -274,7 +274,7 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
     },
     // filled from position.x of StarLine
     'position.longitude': {
-        name: 'Координаты широты',
+        name: 'Координаты долготы',
         role: 'value.gps.longitude',
         type: 'string',
         read: true,
@@ -282,8 +282,8 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
     },
     // filled from position.y of StarLine
     'position.latitude': {
-        name: 'Координаты долготы',
-        role: 'value.gps.longitude',
+        name: 'Координаты широты',
+        role: 'value.gps.latitude',
         type: 'string',
         read: true,
         write: true,
