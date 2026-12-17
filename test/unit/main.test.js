@@ -255,4 +255,51 @@ describe('adapter with a simulated StarLine server', () => {
         assert.equal(adapter.states['car.control.ign'].ack, true);
         sinon.assert.calledWithMatch(adapter.log.info, /^It sent command: Device number - 12345/);
     });
+
+    for (const { title, answer, level, message } of [
+        {
+            title: 'accepts 202 without a body (#115)',
+            answer: { statusCode: 202, body: '' },
+            level: 'info',
+            message: /^It sent command: .* - valet/,
+        },
+        {
+            title: 'accepts 204 without a body (#115)',
+            answer: { statusCode: 204, body: '' },
+            level: 'info',
+            message: /^It sent command: .* - valet/,
+        },
+        {
+            title: 'reports the reason of a rejected command',
+            answer: { statusCode: 400, body: '{"status":400,"message":"device.command.execFailed"}' },
+            level: 'warn',
+            message: /^Error sending command - device\.command\.execFailed \(status 400\)$/,
+        },
+        {
+            title: 'reports the description of a failed command',
+            answer: { statusCode: 200, body: '{"state":0,"desc":{"action":["busy"]}}' },
+            level: 'info',
+            message: /^Error sending command - busy$/,
+        },
+        {
+            title: 'reports an unexpected answer',
+            answer: { statusCode: 502, body: '<html>Bad Gateway</html>' },
+            level: 'error',
+            message: /^Send command\. Unexpected answer \(status 502\)/,
+        },
+    ]) {
+        it(title, async () => {
+            const server = starlineServer(
+                { result: 1, answer: { devices: [fullDevice()] } },
+                { 'POST /device/12345/executeCommand': answer },
+            );
+            const adapter = await start(server);
+
+            await adapter.trigger('stateChange', 'starline.0.car.control.valet', { val: true, ack: false });
+            await settle();
+
+            sinon.assert.calledWithMatch(adapter.log[level], message);
+            sinon.assert.neverCalledWithMatch(adapter.log.error, /Parsing error/);
+        });
+    }
 });

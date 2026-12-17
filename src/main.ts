@@ -42,10 +42,12 @@ interface DeviceListResponse {
     };
 }
 
-/** Answer of a command */
+/** Answer of a command; many commands answer 202 or 204 without a body */
 interface CommandResponse {
     state?: unknown;
-    desc: { action: string[] };
+    desc?: { action?: string[] };
+    /** e.g. "device.command.execFailed" with status 400 */
+    message?: string;
 }
 
 /**
@@ -556,19 +558,24 @@ class Starline extends utils.Adapter {
             return;
         }
         this.log.debug(`send_command - response from the server statusCode: ${res.statusCode}`);
+        const sent = `It sent command: Device number - ${deviceId} * Command - ${action} * Value - ${String(value)}`;
+        let result: CommandResponse | null = null;
         try {
-            const result = JSON.parse(res.body) as CommandResponse;
-            if (result.state) {
-                this.log.info(
-                    `It sent command: Device number - ${deviceId} * Command - ${action} * Value - ${String(value)}`,
-                );
-            } else {
-                this.log.info(`Error sending command - ${result.desc.action[0]}`);
-            }
-        } catch (e) {
-            this.log.error(
-                `Send command. Parsing error: ${JSON.stringify(e)}. Incoming data: ${JSON.stringify(res.body)}`,
-            );
+            result = res.body.trim() ? (JSON.parse(res.body) as CommandResponse) : null;
+        } catch {
+            result = null;
+        }
+        if (result?.state) {
+            this.log.info(sent);
+        } else if (result?.desc?.action?.[0]) {
+            this.log.info(`Error sending command - ${result.desc.action[0]}`);
+        } else if (result?.message) {
+            this.log.warn(`Error sending command - ${result.message} (status ${res.statusCode})`);
+        } else if (res.statusCode >= 200 && res.statusCode < 300 && !res.body.trim()) {
+            // 202 Accepted, 204 No Content: StarLine took the command (#115)
+            this.log.info(sent);
+        } else {
+            this.log.error(`Send command. Unexpected answer (status ${res.statusCode}): ${JSON.stringify(res.body)}`);
         }
         this.setTimeout(() => {
             this.clearTimeout(this.reloadTimer);
