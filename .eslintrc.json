@@ -38,5 +38,25 @@
     },
     "parserOptions": {
         "ecmaVersion": 2020
-    }
+    },
+    "overrides": [
+        {
+            "files": [
+                "widgets/**/*.js"
+            ],
+            "excludedFiles": [
+                "**/*.test.js"
+            ],
+            "env": {
+                "browser": true,
+                "node": false,
+                "mocha": false
+            },
+            "globals": {
+                "vis": "readonly",
+                "$": "readonly",
+                "systemDictionary": "readonly"
+            }
+        }
+    ]
 }

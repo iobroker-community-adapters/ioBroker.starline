@@ -1,90 +1,90 @@
-"use strict";
+'use strict';
 const utils = require('@iobroker/adapter-core');
-let https = require('node:https');
-let querystring = require('node:querystring');
+const https = require('node:https');
+const querystring = require('node:querystring');
 let adapter, sesId, userAgentId, header, data = '', flag_subscribe = false, reload_data, reAuth_TimeOut, timePool = 10000;
-let control_action = {
-    'valet':           {val: false, name: "Режим валет", role: "command", type: "boolean", read: false, write: true},
-    'hijack':          {val: false, name: "Режим антиаграбление", role: "command", type: "boolean", read: false, write: true},
-    'update_position': {val: false, name: "Обновить местоположение авто", role: "command", type: "boolean", read: false, write: true},
-    'shock_bpass':     {val: false, name: "Отключение датчика удара", role: "command", type: "boolean", read: false, write: true},
-    'tilt_bpass':      {val: false, name: "Отключение датчика наклона", role: "command", type: "boolean", read: false, write: true},
-    'webasto':         {val: false, name: "Управление webasto", role: "command", type: "boolean", read: false, write: true},
-    'ign':             {val: false, name: "Автозапуск", role: "command", type: "boolean", read: false, write: true},
-    'arm':             {val: false, name: "Установливаемый статус охраны устройства", role: "command", type: "boolean", read: false, write: true},
-    'poke':            {val: false, name: "Сигнал", role: "command", type: "boolean", read: false, write: true},
-    'add_sens_bpass':  {val: false, name: "Выключение доп. датчика", role: "command", type: "boolean", read: false, write: true},
-    'out':             {val: false, name: "Управление доп. каналом", role: "command", type: "boolean", read: false, write: true},
-    'checkballance':   {val: false, name: "Запросить балланс", role: "button", type: "boolean", read: false, write: true},
-    'checktemp':       {val: false, name: "Запрос температуры", role: "button", type: "boolean", read: false, write: true},
+const control_action = {
+    'valet':           {val: false, name: 'Режим валет', role: 'command', type: 'boolean', read: false, write: true},
+    'hijack':          {val: false, name: 'Режим антиаграбление', role: 'command', type: 'boolean', read: false, write: true},
+    'update_position': {val: false, name: 'Обновить местоположение авто', role: 'command', type: 'boolean', read: false, write: true},
+    'shock_bpass':     {val: false, name: 'Отключение датчика удара', role: 'command', type: 'boolean', read: false, write: true},
+    'tilt_bpass':      {val: false, name: 'Отключение датчика наклона', role: 'command', type: 'boolean', read: false, write: true},
+    'webasto':         {val: false, name: 'Управление webasto', role: 'command', type: 'boolean', read: false, write: true},
+    'ign':             {val: false, name: 'Автозапуск', role: 'command', type: 'boolean', read: false, write: true},
+    'arm':             {val: false, name: 'Установливаемый статус охраны устройства', role: 'command', type: 'boolean', read: false, write: true},
+    'poke':            {val: false, name: 'Сигнал', role: 'command', type: 'boolean', read: false, write: true},
+    'add_sens_bpass':  {val: false, name: 'Выключение доп. датчика', role: 'command', type: 'boolean', read: false, write: true},
+    'out':             {val: false, name: 'Управление доп. каналом', role: 'command', type: 'boolean', read: false, write: true},
+    'checkballance':   {val: false, name: 'Запросить балланс', role: 'button', type: 'boolean', read: false, write: true},
+    'checktemp':       {val: false, name: 'Запрос температуры', role: 'button', type: 'boolean', read: false, write: true},
 };
 
-let states = {
-    'alias':               {val: '', name: 'Имя устройства заданное пользователем при его добавлении или после эксплуатации', role: "state", type: "string", read: true, write: false},
-    'skey':                {val: false, name: false, role: "state", type: "string", read: true, write: false},
-    'balance':             {val: '', name: 'Баланс SIM-карты', role: "state", type: "number", read: true, write: false},
-    'battery':             {val: '', name: 'Напряжение АКБ охранно-телематического комплекса ( вольты ) или заряд батареи маяка ( в процентах )', role: "state", type: "number", read: true, write: false},
-    'device_id':           {val: '', name: 'Идентификатор устройства в SLNet', role: "state", type: "string", read: true, write: false},
-    'fw_version':          {val: '', name: 'Версия ПО устройства', role: "state", type: "string", read: true, write: false},
-    'imei':                {val: '', name: 'IMEI GSM-модуля устройства', role: "state", type: "string", read: true, write: false},
-    'mayak_temp':          {val: '', name: 'Температура маяка', role: "state", type: "number", read: true, write: false},
-    'mon_type':            {val: '', name: 'Тип режима мониторинга', role: "state", type: "number", read: true, write: false},
-    'type':                {val: '', name: 'Тип устройства', role: "state", type: "number", read: true, write: false},
-    '_controls':           {val: false, name: false, role: "state", type: "string", read: true, write: false},
-    'reg':                 {val: '', name: 'Уникальный идентификатор устройства', role: "state", type: "string", read: true, write: false},
-    'rpl_channel':         {val: '', name: 'Идентификатор канала Realplexor', role: "state", type: "string", read: true, write: false},
-    'sn':                  {val: '', name: 'Серийный номер устройства', role: "state", type: "string", read: true, write: false},
-    'ts_activity':         {val: '', name: 'Время последней активности устройства, число секунд прошедших с 01.01.1970 по UTC', role: "state", type: "number", read: true, write: false},
-    'shortParking':        {val: '', name: 'Длительность короткой стоянки, мин', role: "state", type: "number", read: true, write: false},
-    'longParking':         {val: '', name: 'Длительность долгой стоянки, мин', role: "state", type: "number", read: true, write: false},
-    'shared_for_me':       {val: false, name: false, role: "state", type: "string", read: true, write: false},
-    'showInsuranceEvents': {val: false, name: false, role: "state", type: "string", read: true, write: false},
-    'ctemp':               {val: '', name: 'Температура салона', role: "state", type: "number", read: true, write: false},
-    'etemp':               {val: '', name: 'Температура двигателя', role: "state", type: "number", read: true, write: false},
-    'gps_lvl':             {val: '', name: 'Уровень приёма GPS сигнала, соответвует числу спутников GPS', role: "state", type: "number", read: true, write: false},
-    'gsm_lvl':             {val: '', name: 'Уровень приёма GSM сигнала, соответвует числу спутников GSM', role: "state", type: "number", read: true, write: false},
-    'phone':               {val: '', name: 'Телефонный номер SIM-карты устройства', role: "state", type: "string", read: true, write: false},
-    'status':              {val: '', name: 'Статус соединения с сервером ( 1 - Online, 2 - Offline )', role: "state", type: "number", read: true, write: false},
+const states = {
+    'alias':               {val: '', name: 'Имя устройства заданное пользователем при его добавлении или после эксплуатации', role: 'state', type: 'string', read: true, write: false},
+    'skey':                {val: false, name: false, role: 'state', type: 'string', read: true, write: false},
+    'balance':             {val: '', name: 'Баланс SIM-карты', role: 'state', type: 'number', read: true, write: false},
+    'battery':             {val: '', name: 'Напряжение АКБ охранно-телематического комплекса ( вольты ) или заряд батареи маяка ( в процентах )', role: 'state', type: 'number', read: true, write: false},
+    'device_id':           {val: '', name: 'Идентификатор устройства в SLNet', role: 'state', type: 'string', read: true, write: false},
+    'fw_version':          {val: '', name: 'Версия ПО устройства', role: 'state', type: 'string', read: true, write: false},
+    'imei':                {val: '', name: 'IMEI GSM-модуля устройства', role: 'state', type: 'string', read: true, write: false},
+    'mayak_temp':          {val: '', name: 'Температура маяка', role: 'state', type: 'number', read: true, write: false},
+    'mon_type':            {val: '', name: 'Тип режима мониторинга', role: 'state', type: 'number', read: true, write: false},
+    'type':                {val: '', name: 'Тип устройства', role: 'state', type: 'number', read: true, write: false},
+    '_controls':           {val: false, name: false, role: 'state', type: 'string', read: true, write: false},
+    'reg':                 {val: '', name: 'Уникальный идентификатор устройства', role: 'state', type: 'string', read: true, write: false},
+    'rpl_channel':         {val: '', name: 'Идентификатор канала Realplexor', role: 'state', type: 'string', read: true, write: false},
+    'sn':                  {val: '', name: 'Серийный номер устройства', role: 'state', type: 'string', read: true, write: false},
+    'ts_activity':         {val: '', name: 'Время последней активности устройства, число секунд прошедших с 01.01.1970 по UTC', role: 'state', type: 'number', read: true, write: false},
+    'shortParking':        {val: '', name: 'Длительность короткой стоянки, мин', role: 'state', type: 'number', read: true, write: false},
+    'longParking':         {val: '', name: 'Длительность долгой стоянки, мин', role: 'state', type: 'number', read: true, write: false},
+    'shared_for_me':       {val: false, name: false, role: 'state', type: 'string', read: true, write: false},
+    'showInsuranceEvents': {val: false, name: false, role: 'state', type: 'string', read: true, write: false},
+    'ctemp':               {val: '', name: 'Температура салона', role: 'state', type: 'number', read: true, write: false},
+    'etemp':               {val: '', name: 'Температура двигателя', role: 'state', type: 'number', read: true, write: false},
+    'gps_lvl':             {val: '', name: 'Уровень приёма GPS сигнала, соответвует числу спутников GPS', role: 'state', type: 'number', read: true, write: false},
+    'gsm_lvl':             {val: '', name: 'Уровень приёма GSM сигнала, соответвует числу спутников GSM', role: 'state', type: 'number', read: true, write: false},
+    'phone':               {val: '', name: 'Телефонный номер SIM-карты устройства', role: 'state', type: 'string', read: true, write: false},
+    'status':              {val: '', name: 'Статус соединения с сервером ( 1 - Online, 2 - Offline )', role: 'state', type: 'number', read: true, write: false},
 
-    'car_state.add_sens_bpass': {val: false, name: 'Состояние дополнительного датчика', role: "state", type: "boolean", read: true, write: false},
-    'car_state.alarm':          {val: false, name: 'Статус тревоги охранно-телематического комплекса', role: "state", type: "boolean", read: true, write: false},
-    'car_state.arm':            {val: false, name: 'Состояние режима охраны', role: "state", type: "boolean", read: true, write: false},
-    'car_state.door':           {val: false, name: 'Состояние дверей', role: "state", type: "boolean", read: true, write: false},
-    'car_state.hbrake':         {val: false, name: 'Состояние ручного тормоза', role: "state", type: "boolean", read: true, write: false},
-    'car_state.hijack':         {val: false, name: 'Состояние режима "Антиограбление"', role: "state", type: "boolean", read: true, write: false},
-    'car_state.hood':           {val: false, name: 'Состояние капота', role: "state", type: "boolean", read: true, write: false},
-    'car_state.ign':            {val: false, name: 'Состояние двигателя', role: "state", type: "boolean", read: true, write: false},
-    'car_state.out':            {val: false, name: 'Состояние доп. канала', role: "state", type: "boolean", read: true, write: false},
-    'car_state.pbrake':         {val: false, name: 'Состояние педали тормоза', role: "state", type: "boolean", read: true, write: false},
-    'car_state.r_start':        {val: false, name: 'Статус дистанционного запуска', role: "state", type: "boolean", read: true, write: false},
-    'car_state.run':            {val: false, name: 'Состояние зажигания', role: "state", type: "boolean", read: true, write: false},
-    'car_state.shock_bpass':    {val: false, name: 'Состояние датчика удара', role: "state", type: "boolean", read: true, write: false},
-    'car_state.tilt_bpass':     {val: false, name: 'Состояние датчика наклона', role: "state", type: "boolean", read: true, write: false},
-    'car_state.trunk':          {val: false, name: 'Состояние багажника', role: "state", type: "boolean", read: true, write: false},
-    'car_state.valet':          {val: false, name: 'Статус сервисного режима', role: "state", type: "boolean", read: true, write: false},
-    'car_state.webasto':        {val: false, name: 'Состояние предпускового подогревателя', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.add_h':      {val: false, name: 'Состояние тревожного уровня дополнительного датчика', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.add_l':      {val: false, name: 'Состояние предупредительного уровня дополнительного датчика', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.door':       {val: false, name: 'Состояние зоны дверей', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.hbrake':     {val: false, name: 'Состояние ручного тормоза', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.hijack':     {val: false, name: 'Состояние режима "Антиограбление"', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.hood':       {val: false, name: 'Состояние зоны капота', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.ign':        {val: false, name: 'Состояние зажигания', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.pbrake':     {val: false, name: 'Состояние педали тормоза', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.shock_h':    {val: false, name: 'Состояние тревожного уровня датчика удара', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.shock_l':    {val: false, name: 'Состояние предупредительного уровня датчика удара', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.tilt':       {val: false, name: 'Состояние датчика наклона', role: "state", type: "boolean", read: true, write: false},
-    'car_alr_state.trunk':      {val: false, name: 'Состояние зоны багажника', role: "state", type: "boolean", read: true, write: false},
+    'car_state.add_sens_bpass': {val: false, name: 'Состояние дополнительного датчика', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.alarm':          {val: false, name: 'Статус тревоги охранно-телематического комплекса', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.arm':            {val: false, name: 'Состояние режима охраны', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.door':           {val: false, name: 'Состояние дверей', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.hbrake':         {val: false, name: 'Состояние ручного тормоза', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.hijack':         {val: false, name: 'Состояние режима "Антиограбление"', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.hood':           {val: false, name: 'Состояние капота', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.ign':            {val: false, name: 'Состояние двигателя', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.out':            {val: false, name: 'Состояние доп. канала', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.pbrake':         {val: false, name: 'Состояние педали тормоза', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.r_start':        {val: false, name: 'Статус дистанционного запуска', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.run':            {val: false, name: 'Состояние зажигания', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.shock_bpass':    {val: false, name: 'Состояние датчика удара', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.tilt_bpass':     {val: false, name: 'Состояние датчика наклона', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.trunk':          {val: false, name: 'Состояние багажника', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.valet':          {val: false, name: 'Статус сервисного режима', role: 'state', type: 'boolean', read: true, write: false},
+    'car_state.webasto':        {val: false, name: 'Состояние предпускового подогревателя', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.add_h':      {val: false, name: 'Состояние тревожного уровня дополнительного датчика', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.add_l':      {val: false, name: 'Состояние предупредительного уровня дополнительного датчика', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.door':       {val: false, name: 'Состояние зоны дверей', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.hbrake':     {val: false, name: 'Состояние ручного тормоза', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.hijack':     {val: false, name: 'Состояние режима "Антиограбление"', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.hood':       {val: false, name: 'Состояние зоны капота', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.ign':        {val: false, name: 'Состояние зажигания', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.pbrake':     {val: false, name: 'Состояние педали тормоза', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.shock_h':    {val: false, name: 'Состояние тревожного уровня датчика удара', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.shock_l':    {val: false, name: 'Состояние предупредительного уровня датчика удара', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.tilt':       {val: false, name: 'Состояние датчика наклона', role: 'state', type: 'boolean', read: true, write: false},
+    'car_alr_state.trunk':      {val: false, name: 'Состояние зоны багажника', role: 'state', type: 'boolean', read: true, write: false},
 
-    'services.control':  {val: false, name: false, role: "state", type: "string", read: true, write: true},
-    'services.settings': {val: false, name: false, role: "state", type: "string", read: true, write: true},
+    'services.control':  {val: false, name: false, role: 'state', type: 'string', read: true, write: true},
+    'services.settings': {val: false, name: false, role: 'state', type: 'string', read: true, write: true},
 
-    'position.dir':       {val: '', name: 'Данные о направлении движения в градусах ( 0 - Север, 180 - Юг )', role: "state", type: "number", read: true, write: true},
-    'position.s':         {val: '', name: 'Скорость устройства, км/ч', role: "state", type: "number", read: true, write: true},
-    'position.sat_qty':   {val: '', name: 'Число принимаемых спутников GPS', role: "state", type: "number", read: true, write: true},
-    'position.ts':        {val: '', name: 'Метка времени фиксации координат, число секунд прошедших с 01.01.1970 по UTC', role: "state", type: "number", read: true, write: true},
-    'position.longitude': {val: '', name: 'Координаты широты', role: "value.gps.longitude", type: "string", read: true, write: true},
-    'position.latitude':  {val: '', name: 'Координаты долготы', role: "value.gps.longitude", type: "string", read: true, write: true},
+    'position.dir':       {val: '', name: 'Данные о направлении движения в градусах ( 0 - Север, 180 - Юг )', role: 'state', type: 'number', read: true, write: true},
+    'position.s':         {val: '', name: 'Скорость устройства, км/ч', role: 'state', type: 'number', read: true, write: true},
+    'position.sat_qty':   {val: '', name: 'Число принимаемых спутников GPS', role: 'state', type: 'number', read: true, write: true},
+    'position.ts':        {val: '', name: 'Метка времени фиксации координат, число секунд прошедших с 01.01.1970 по UTC', role: 'state', type: 'number', read: true, write: true},
+    'position.longitude': {val: '', name: 'Координаты широты', role: 'value.gps.longitude', type: 'string', read: true, write: true},
+    'position.latitude':  {val: '', name: 'Координаты долготы', role: 'value.gps.longitude', type: 'string', read: true, write: true},
 };
 
 function startAdapter(options){
@@ -105,16 +105,17 @@ function startAdapter(options){
         stateChange:  (id, state) => {
             if (id && state && !state.ack){
                 //debug(`state ${id} changed: ${state.val} (ack = ${state.ack})`);
-                let StateArray = id.split('.');
+                const StateArray = id.split('.');
                 let action = '';
                 if (StateArray[3] === 'control'){
-                    let alias = StateArray[2];
+                    const alias = StateArray[2];
                     let value_command = state.val;
                     action = StateArray[4];
                     adapter.getState(alias + '.device_id', (err, state) => {
                         if (err || !state){
+                            // Missing device IDs must not trigger a vehicle command.
                         } else {
-                            let deviceId = parseInt(state.val);
+                            const deviceId = parseInt(state.val);
                             adapter.setState(alias + '.control.' + action, {ack: true});
                             if (action === 'ign' && value_command){
                                 value_command = 1;
@@ -130,7 +131,7 @@ function startAdapter(options){
 }
 
 function goto_web(){
-    let options = {
+    const options = {
         hostname: 'starline-online.ru',
         port:     443,
         path:     '/',
@@ -143,7 +144,7 @@ function goto_web(){
         'Accept-Language': 'ru-RU,ru;q=0.8,en-US;q=0.5,en;q=0.3',
         'Connection':      'keep-alive'
     };
-    let req = https.request(options, (res) => {
+    const req = https.request(options, (res) => {
         //res.setEncoding('utf8');
         adapter.log.debug('goto_web - response from the server statusCode: ' + res.statusCode);
         res.on('data', (chunk) => {
@@ -165,12 +166,12 @@ function goto_web(){
 }
 
 function auth_web(){
-    let post_data = {
+    const post_data = {
         'username':   adapter.config.login,
         'rememberMe': true,
         'password':   adapter.config.password
     };
-    let options = {
+    const options = {
         hostname: 'starline-online.ru',
         port:     443,
         path:     '/rest/security/login',
@@ -187,7 +188,7 @@ function auth_web(){
         'cookie':           'PHPSESSID=' + sesId + '; lang=ru;',
         'content-Length':   JSON.stringify(post_data).length
     };
-    let req = https.request(options, (res) => {
+    const req = https.request(options, (res) => {
         //res.setEncoding('utf8');
         adapter.log.debug('auth_web - response from the server statusCode: ' + res.statusCode);
         res.on('data', (chunk) => {
@@ -216,8 +217,8 @@ function auth_web(){
 function get_data(){
     let getdata = '';
     let eS = String(new Date().getTime() / 1000);
-    eS = eS.toString().replace(".", "");
-    let options = {
+    eS = eS.toString().replace('.', '');
+    const options = {
         hostname: 'starline-online.ru',
         port:     443,
         path:     '/device?tz=360&_=' + eS, //list
@@ -232,7 +233,7 @@ function get_data(){
         'Cookie':          'PHPSESSID=' + sesId + '; userAgentId=' + userAgentId + '; lang=ru;',
         'Connection':      'keep-alive'
     };
-    let req = https.request(options, (res) => {
+    const req = https.request(options, (res) => {
         //res.setEncoding('utf8');
         adapter.log.debug('get_data - response from the server statusCode: ' + res.statusCode);
 
@@ -258,11 +259,11 @@ function get_data(){
 
 function parse_data(getdata){
     let result;
-    let device = [];
+    const device = [];
     try {
         result = JSON.parse(getdata);
         if (result.result){
-            let numdevice = result.answer.devices.length;
+            const numdevice = result.answer.devices.length;
             for (let t = 0; t < numdevice; t++) {
                 device[t] = result.answer.devices[t].alias;
                 adapter.log.debug('device- ' + device[t]);
@@ -400,10 +401,9 @@ function getSesId(head, notoken, cb){
 }
 
 function setObjectfun(name, state, device){
-    let role = 'indicator';
     adapter.getObject(device + '.alias', (err, state) => {
         if ((err || !state) && device){
-            for (let key in control_action) {
+            for (const key in control_action) {
                 adapter.setObject(device + '.control.' + key, {
                     type:   'state',
                     common: {
@@ -424,7 +424,7 @@ function setObjectfun(name, state, device){
             }
         }
     });
-    let _name = name.split('.');
+    const _name = name.split('.');
     let name_obj = '';
     if (_name.length === 2){
         name_obj = _name[_name.length - 1];
@@ -471,7 +471,7 @@ function send_command(device_id, action, value){
                 'password': ''
             });
     }
-    let options = {
+    const options = {
         hostname: 'starline-online.ru',
         port:     443,
         path:     path,
@@ -489,7 +489,7 @@ function send_command(device_id, action, value){
         'Cookie':           'PHPSESSID=' + sesId + '; userAgentId=' + userAgentId + '; lang=ru;',
         'Connection':       'keep-alive'
     };
-    let req = https.request(options, (res) => {
+    const req = https.request(options, (res) => {
         //res.setEncoding('utf8');
         adapter.log.debug('send_command - response from the server statusCode: ' + res.statusCode);
 
