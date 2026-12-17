@@ -1,0 +1,47 @@
+{
+    "i18n": true,
+    "type": "panel",
+    "items": {
+        "_logo": {
+            "type": "staticImage",
+            "src": "starline_logo.png",
+            "xs": 12,
+            "sm": 12,
+            "md": 6,
+            "lg": 4,
+            "xl": 4
+        },
+        "login": {
+            "type": "text",
+            "label": "Login",
+            "help": "Account of starline-online.ru",
+            "newLine": true,
+            "xs": 12,
+            "sm": 6,
+            "md": 4,
+            "lg": 3,
+            "xl": 3
+        },
+        "password": {
+            "type": "password",
+            "label": "Password",
+            "xs": 12,
+            "sm": 6,
+            "md": 4,
+            "lg": 3,
+            "xl": 3
+        },
+        "interval": {
+            "type": "number",
+            "label": "Polling interval (ms)",
+            "help": "At least 10000 ms",
+            "min": 10000,
+            "newLine": true,
+            "xs": 12,
+            "sm": 6,
+            "md": 4,
+            "lg": 3,
+            "xl": 3
+        }
+    }
+}
