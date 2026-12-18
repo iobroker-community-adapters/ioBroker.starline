@@ -1,0 +1,166 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const sinon = require('sinon');
+const { OpenApiRuntime } = require('./load')('runtime');
+const { OpenApiError, AuthChallenge } = require('./load')('client');
+
+describe('independent Open API runtime', () => {
+    let adapter;
+    let runtime;
+    let instances;
+    let values;
+    let Client;
+    beforeEach(() => {
+        values = new Map();
+        instances = [];
+        Client = class {
+            constructor(options) {
+                this.options = options;
+                this.budget = options.budget;
+                this.cookie = 'slnet=test';
+                this.authenticate = sinon.stub().resolves();
+                this.listDevices = sinon.stub().resolves([{ device_id: 123 }]);
+                this.controls = sinon.stub().resolves({ valet: {}, webasto: {} });
+                this.deviceData = sinon
+                    .stub()
+                    .resolves({ device_id: '123', alias: 'Test car', common: { battery: 12 }, state: { arm: false } });
+                this.close = sinon.stub();
+                instances.push(this);
+            }
+        };
+        adapter = {
+            namespace: 'starline.0',
+            config: {
+                openApiEnabled: false,
+                login: 'legacy-login',
+                password: 'legacy-password',
+                openApiAppId: 'own-app',
+                openApiAppSecret: 'own-secret',
+                openApiLogin: 'own-login',
+                openApiPassword: 'own-password',
+                openApiPollInterval: 180000,
+                openApiRequestBudget: 800,
+            },
+            getObjectAsync: sinon.stub().resolves(null),
+            getStateAsync: sinon.stub().resolves(null),
+            setObjectNotExistsAsync: sinon.stub().resolves(),
+            extendObjectAsync: sinon.stub().resolves(),
+            setStateAsync: async (id, state) => {
+                assert.match(id, /^openapi\./);
+                values.set(id, state);
+            },
+            subscribeStatesAsync: sinon.stub().resolves(),
+            setTimeout: sinon.spy((callback, ms) => ({ callback, ms })),
+            clearTimeout: sinon.stub(),
+            sendTo: sinon.stub(),
+            log: { warn: sinon.stub() },
+        };
+    });
+    afterEach(async () => {
+        if (runtime) {
+            await runtime.stop();
+        }
+    });
+    async function start(enabled = true) {
+        adapter.config.openApiEnabled = enabled;
+        runtime = new OpenApiRuntime(adapter, { Client });
+        await runtime.start();
+    }
+    it('is disabled by default without constructing a client', async () => {
+        await start(false);
+        assert.equal(instances.length, 0);
+        assert.equal(values.get('openapi.info.authStatus').val, 'DISABLED');
+    });
+    it('does not reuse legacy credentials when the independent login is missing', async () => {
+        adapter.config.openApiLogin = '';
+        await start();
+        assert.equal(instances.length, 0);
+        assert.equal(values.get('openapi.info.authStatus').val, 'MISSING_CREDENTIALS');
+    });
+    it('writes only the new namespace and stable device identifiers', async () => {
+        await start();
+        assert.equal(instances[0].options.credentials.login, 'own-login');
+        assert.equal(values.get('openapi.info.connection').val, true);
+        assert.equal(values.get('openapi.devices.123.state.arm').val, false);
+        assert.equal(
+            [...values.keys()].some(id => id.includes('Test car')),
+            false,
+        );
+        assert.equal(values.has('info.connection'), false);
+    });
+    it('refuses to modify an existing conflicting legacy alias', async () => {
+        adapter.getObjectAsync.resolves({ native: {} });
+        await start();
+        assert.equal(runtime.status, 'NAMESPACE_COLLISION');
+        assert.equal(values.size, 0);
+        assert.equal(runtime.ownsState('starline.0.openapi.control.arm'), false);
+    });
+    it('detects an existing Web alias even when its parent channel is absent', async () => {
+        adapter.getObjectAsync.withArgs('openapi.alias').resolves({ type: 'state', native: {} });
+        await start();
+        assert.equal(runtime.status, 'NAMESPACE_COLLISION');
+        sinon.assert.notCalled(adapter.setObjectNotExistsAsync);
+        assert.equal(values.size, 0);
+    });
+    it('subscribes its own states even if the legacy connection is disabled', async () => {
+        adapter.config.legacyEnabled = false;
+        await start();
+        sinon.assert.calledOnceWithExactly(adapter.subscribeStatesAsync, 'openapi.*');
+    });
+    it('does not send vehicle commands when someone writes a new control-like state', async () => {
+        await start();
+        await runtime.handleStateChange('starline.0.openapi.devices.123.control.arm', { val: true, ack: false });
+        sinon.assert.calledOnce(instances[0].deviceData);
+        sinon.assert.calledOnce(instances[0].authenticate);
+    });
+    it('does not poll repeatedly for acknowledged refresh states', async () => {
+        await start();
+        await runtime.handleStateChange('starline.0.openapi.refresh', { val: true, ack: true });
+        sinon.assert.calledOnce(instances[0].deviceData);
+    });
+    it('pauses at MFA and can resume through the independent message handler', async () => {
+        const original = Client;
+        Client = class extends original {
+            constructor(options) {
+                super(options);
+                this.authenticate.onFirstCall().rejects(new AuthChallenge('mfa'));
+            }
+        };
+        await start();
+        assert.equal(runtime.status, 'MFA_REQUIRED');
+        assert.equal(runtime.timer, undefined);
+        await runtime.handleMessage({
+            command: 'openApiAuthenticate',
+            message: { mfaCode: '123456' },
+            from: 'admin.0',
+            callback: {},
+        });
+        assert.deepEqual(instances[0].authenticate.secondCall.args[0], { mfaCode: '123456', captchaCode: undefined });
+        assert.deepEqual(adapter.sendTo.lastCall.args[2], { result: 'CONNECTED' });
+    });
+    it('rejects malformed persisted quota history instead of silently resetting it', async () => {
+        adapter.getStateAsync.resolves({ val: '{bad json' });
+        await start();
+        assert.equal(runtime.status, 'INVALID_QUOTA_HISTORY');
+        assert.equal(instances.length, 0);
+    });
+    it('contains client failure inside the new connection status', async () => {
+        const original = Client;
+        Client = class extends original {
+            constructor(options) {
+                super(options);
+                this.authenticate.rejects(new OpenApiError('USER_AUTH_FAILED'));
+            }
+        };
+        await start();
+        assert.equal(runtime.status, 'USER_AUTH_FAILED');
+        assert.equal(values.has('info.connection'), false);
+    });
+    it('clears only its own connection and client at shutdown', async () => {
+        await start();
+        await runtime.stop();
+        assert.equal(values.get('openapi.info.connection').val, false);
+        sinon.assert.calledOnce(instances[0].close);
+    });
+});

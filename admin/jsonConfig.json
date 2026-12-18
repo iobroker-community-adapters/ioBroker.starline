@@ -1,47 +1,186 @@
 {
+    "type": "tabs",
     "i18n": true,
-    "type": "panel",
     "items": {
-        "_logo": {
-            "type": "staticImage",
-            "src": "starline_logo.png",
-            "xs": 12,
-            "sm": 12,
-            "md": 6,
-            "lg": 4,
-            "xl": 4
+        "legacy": {
+            "type": "panel",
+            "label": "StarLine Web",
+            "items": {
+                "legacyEnabled": {
+                    "type": "checkbox",
+                    "label": "Enable StarLine Web",
+                    "xs": 12,
+                    "sm": 6,
+                    "default": true
+                },
+                "_logo": {
+                    "type": "staticImage",
+                    "src": "starline_logo.png",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "login": {
+                    "type": "text",
+                    "label": "Login",
+                    "help": "Account of starline-online.ru",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "password": {
+                    "type": "password",
+                    "label": "Password",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "interval": {
+                    "type": "number",
+                    "label": "Polling interval (ms)",
+                    "help": "At least 10000 ms",
+                    "min": 10000,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                }
+            }
         },
-        "login": {
-            "type": "text",
-            "label": "Login",
-            "help": "Account of starline-online.ru",
-            "newLine": true,
-            "xs": 12,
-            "sm": 6,
-            "md": 4,
-            "lg": 3,
-            "xl": 3
-        },
-        "password": {
-            "type": "password",
-            "label": "Password",
-            "xs": 12,
-            "sm": 6,
-            "md": 4,
-            "lg": 3,
-            "xl": 3
-        },
-        "interval": {
-            "type": "number",
-            "label": "Polling interval (ms)",
-            "help": "At least 10000 ms",
-            "min": 10000,
-            "newLine": true,
-            "xs": 12,
-            "sm": 6,
-            "md": 4,
-            "lg": 3,
-            "xl": 3
+        "openApi": {
+            "type": "panel",
+            "label": "Official Open API",
+            "items": {
+                "openApiEnabled": {
+                    "type": "checkbox",
+                    "label": "Enable official Open API",
+                    "xs": 12,
+                    "sm": 6,
+                    "default": false
+                },
+                "_apiInfo": {
+                    "type": "staticText",
+                    "label": "Independent credentials and read-only states under openapi.devices. Save and restart the instance before testing login.",
+                    "xs": 12,
+                    "sm": 6,
+                    "doNotSave": true
+                },
+                "openApiAppId": {
+                    "type": "text",
+                    "label": "Own application AppID",
+                    "xs": 12,
+                    "sm": 6
+                },
+                "openApiAppSecret": {
+                    "type": "password",
+                    "label": "Own application secret",
+                    "xs": 12,
+                    "sm": 6,
+                    "encrypted": true
+                },
+                "openApiLogin": {
+                    "type": "text",
+                    "label": "Open API StarLine login",
+                    "xs": 12,
+                    "sm": 6
+                },
+                "openApiPassword": {
+                    "type": "password",
+                    "label": "Open API StarLine password",
+                    "xs": 12,
+                    "sm": 6,
+                    "encrypted": true
+                },
+                "openApiPollInterval": {
+                    "type": "number",
+                    "label": "Requested update interval (ms)",
+                    "xs": 12,
+                    "sm": 6,
+                    "min": 90000,
+                    "max": 86400000,
+                    "help": "Automatically increased for the device count and local request budget."
+                },
+                "openApiRequestBudget": {
+                    "type": "number",
+                    "label": "Maximum local requests per rolling 24 hours",
+                    "xs": 12,
+                    "sm": 6,
+                    "min": 50,
+                    "max": 900,
+                    "help": "Local to this adapter instance. Other integrations and instances use additional requests."
+                },
+                "_openApiStatus": {
+                    "type": "state",
+                    "label": "Open API login status",
+                    "xs": 12,
+                    "sm": 6,
+                    "oid": "openapi.info.authStatus",
+                    "doNotSave": true
+                },
+                "_openApiMfaCode": {
+                    "type": "password",
+                    "label": "SMS confirmation code (if requested)",
+                    "xs": 12,
+                    "sm": 6,
+                    "doNotSave": true,
+                    "default": "",
+                    "maxLength": 16,
+                    "validator": "!data._openApiMfaCode || /^[0-9]+$/.test(data._openApiMfaCode)"
+                },
+                "_openApiCaptchaCode": {
+                    "type": "text",
+                    "label": "CAPTCHA answer (if requested)",
+                    "xs": 12,
+                    "sm": 6,
+                    "doNotSave": true,
+                    "default": "",
+                    "maxLength": 32,
+                    "validator": "!data._openApiCaptchaCode || /^[a-zA-Z0-9]+$/.test(data._openApiCaptchaCode)"
+                },
+                "_openApiCaptcha": {
+                    "type": "sendTo",
+                    "label": "Show current CAPTCHA",
+                    "xs": 12,
+                    "sm": 6,
+                    "command": "openApiCaptcha",
+                    "openUrl": true,
+                    "doNotSave": true
+                },
+                "_openApiAuthenticate": {
+                    "type": "sendTo",
+                    "label": "Log in / confirm login",
+                    "xs": 12,
+                    "sm": 6,
+                    "command": "openApiAuthenticate",
+                    "jsonData": "{\"mfaCode\":\"${data._openApiMfaCode}\",\"captchaCode\":\"${data._openApiCaptchaCode}\"}",
+                    "showProcess": true,
+                    "timeout": 90000,
+                    "doNotSave": true,
+                    "result": {
+                        "CONNECTED": "Connected"
+                    },
+                    "error": {
+                        "MFA_REQUIRED": "SMS confirmation required",
+                        "CAPTCHA_REQUIRED": "CAPTCHA required",
+                        "MISSING_CREDENTIALS": "Missing credentials",
+                        "USER_AUTH_FAILED": "Account login failed",
+                        "APP_AUTH_FAILED": "Application authentication failed",
+                        "AUTH_REQUIRED": "Login required",
+                        "NETWORK_ERROR": "Network error",
+                        "QUOTA_EXHAUSTED": "Request quota exhausted",
+                        "DISABLED": "Disabled"
+                    }
+                }
+            }
         }
     }
 }

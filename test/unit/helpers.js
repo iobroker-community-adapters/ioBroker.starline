@@ -55,6 +55,11 @@ function createAdapterClass() {
                 const encrypted = { ...newConfig, password: `$/aes-192-cbc:${newConfig.password}` };
                 this.foreignObjects[id] = { ...obj, native: { ...obj.native, ...encrypted } };
             });
+            this.setObjectNotExistsAsync = sinon.spy(async (id, obj) => {
+                this.objects[id] ??= obj;
+            });
+            this.subscribeStatesAsync = sinon.stub().resolves();
+            this.sendTo = sinon.stub();
             this.subscribeStates = sinon.stub();
             this.setTimeout = sinon.spy((callback, ms) => {
                 const timer = { callback, ms, cleared: false };
