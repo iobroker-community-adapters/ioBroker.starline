@@ -2,13 +2,13 @@
 
 StarLine Web remains enabled by default, with its existing credentials, state paths and controls. The separate **Official Open API** settings tab is disabled by default. It requires an approved StarLine developer application (AppID and secret) and a separate StarLine account login/password configuration. The application secret and account password use ioBroker's encrypted configuration storage.
 
-Save the settings and restart the instance before using **Log in / confirm login**. If StarLine requests an SMS code or CAPTCHA, supply it in that tab and confirm again; codes are not saved. Rejected or expired account tokens and authentication challenges pause automatic requests until an explicit login. OpenAPI failures do not change the Web connection status.
+Save the settings and restart the instance before using **Log in / confirm login**. If StarLine requests an SMS code or CAPTCHA, supply it in that tab and confirm again; codes are not saved. Rejected or expired account tokens and authentication challenges pause automatic requests until an explicit login. StarLine Web can continue to operate during an OpenAPI failure.
 
 This first implementation reads vehicle data only. It never sends vehicle commands, including a request for the vehicle to report a new position. `openapi.refresh` reads the provider's latest stored data. Vehicle controls are outside the scope of this change.
 
 ## States and polling
 
-- `openapi.info.connection`, `authStatus`, `lastError`, `deviceCount` and `lastUpdate` describe this connection. The existing `info.connection` continues to describe StarLine Web.
+- `openapi.info.connection`, `authStatus`, `lastError`, `deviceCount` and `lastUpdate` describe this connection. `info.connection` is true when at least one connection is enabled and all enabled connections are connected.
 - `openapi.devices.<device_id>.*` uses stable numeric provider IDs, independently of Web aliases. It maps documented identity, position, telemetry, alarm and state fields from the v3 device-data response. Unsupported or absent values are `null` with quality `0x02`, rather than a false or zero measurement. Timestamps are milliseconds; position is longitude `x`, latitude `y`.
 - `balance.entries` keeps available SIM balance values, currencies and timestamps together as JSON. An empty array is a valid provider response; no balance enquiry is sent to the vehicle.
 - `openapi.refresh` is the only writable state; all vehicle data states are read-only. Arbitrary state writes cannot send commands.

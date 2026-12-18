@@ -36,6 +36,9 @@ The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It 
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (tglynx) Add an optional read-only StarLine OpenAPI connection with separate credentials and vehicle states.
+
 ### 2.0.0 (2026-12-17)
 - (GermanBluefox) Fixed: vehicle data is read again after the change of the StarLine API (#224)
 - (GermanBluefox) Fixed: commands to a second vehicle and commands right after the start were not sent

@@ -4,17 +4,11 @@
     "items": {
         "legacy": {
             "type": "panel",
-            "label": {
-                "en": "StarLine Web",
-                "de": "StarLine Web"
-            },
+            "label": "StarLine Web",
             "items": {
                 "legacyEnabled": {
                     "type": "checkbox",
-                    "label": {
-                        "en": "Enable StarLine Web",
-                        "de": "StarLine Web aktivieren"
-                    },
+                    "label": "Enable StarLine Web",
                     "xs": 12,
                     "sm": 6,
                     "default": true
@@ -64,105 +58,69 @@
         },
         "openApi": {
             "type": "panel",
-            "label": {
-                "en": "Official Open API",
-                "de": "Offizielle Open API"
-            },
+            "label": "Official Open API",
             "items": {
                 "openApiEnabled": {
                     "type": "checkbox",
-                    "label": {
-                        "en": "Enable official Open API",
-                        "de": "Offizielle Open API aktivieren"
-                    },
+                    "label": "Enable official Open API",
                     "xs": 12,
                     "sm": 6,
                     "default": false
                 },
                 "_apiInfo": {
                     "type": "staticText",
-                    "label": {
-                        "en": "Independent credentials and read-only states under openapi.devices. Save and restart the instance before testing login.",
-                        "de": "Eigene Zugangsdaten und lesende States unter openapi.devices. Vor dem Anmeldetest speichern und die Instanz neu starten."
-                    },
+                    "label": "Independent credentials and read-only states under openapi.devices. Save and restart the instance before testing login.",
                     "xs": 12,
                     "sm": 6,
                     "doNotSave": true
                 },
                 "openApiAppId": {
                     "type": "text",
-                    "label": {
-                        "en": "Own application AppID",
-                        "de": "Eigene AppID"
-                    },
+                    "label": "Own application AppID",
                     "xs": 12,
                     "sm": 6
                 },
                 "openApiAppSecret": {
                     "type": "password",
-                    "label": {
-                        "en": "Own application secret",
-                        "de": "Eigenes App-Secret"
-                    },
+                    "label": "Own application secret",
                     "xs": 12,
                     "sm": 6,
                     "encrypted": true
                 },
                 "openApiLogin": {
                     "type": "text",
-                    "label": {
-                        "en": "Open API StarLine login",
-                        "de": "StarLine-Benutzername für Open API"
-                    },
+                    "label": "Open API StarLine login",
                     "xs": 12,
                     "sm": 6
                 },
                 "openApiPassword": {
                     "type": "password",
-                    "label": {
-                        "en": "Open API StarLine password",
-                        "de": "StarLine-Passwort für Open API"
-                    },
+                    "label": "Open API StarLine password",
                     "xs": 12,
                     "sm": 6,
                     "encrypted": true
                 },
                 "openApiPollInterval": {
                     "type": "number",
-                    "label": {
-                        "en": "Requested update interval (ms)",
-                        "de": "Gewünschtes Abfrageintervall (ms)"
-                    },
+                    "label": "Requested update interval (ms)",
                     "xs": 12,
                     "sm": 6,
                     "min": 90000,
                     "max": 86400000,
-                    "help": {
-                        "en": "Automatically increased for the device count and local request budget.",
-                        "de": "Wird für Gerätezahl und lokales Abfragebudget automatisch verlängert."
-                    }
+                    "help": "Automatically increased for the device count and local request budget."
                 },
                 "openApiRequestBudget": {
                     "type": "number",
-                    "label": {
-                        "en": "Maximum local requests per rolling 24 hours",
-                        "de": "Maximale lokale Anfragen in rollierenden 24 Stunden"
-                    },
+                    "label": "Maximum local requests per rolling 24 hours",
                     "xs": 12,
                     "sm": 6,
                     "min": 50,
                     "max": 900,
-                    "help": {
-                        "en": "Local to this adapter instance. Other integrations and instances use additional requests.",
-                        "de": "Gilt nur für diese Adapterinstanz. Andere Integrationen und Instanzen benötigen zusätzliche Anfragen."
-                    }
+                    "help": "Local to this adapter instance. Other integrations and instances use additional requests."
                 },
                 "_openApiStatus": {
                     "type": "state",
-                    "label": {
-                        "en": "Open API login status",
-                        "de": "Open-API-Anmeldestatus"
-                    },
+                    "label": "Open API login status",
                     "xs": 12,
                     "sm": 6,
                     "oid": "openapi.info.authStatus",
@@ -170,10 +128,7 @@
                 },
                 "_openApiMfaCode": {
                     "type": "password",
-                    "label": {
-                        "en": "SMS confirmation code (if requested)",
-                        "de": "SMS-Bestätigungscode (falls angefordert)"
-                    },
+                    "label": "SMS confirmation code (if requested)",
                     "xs": 12,
                     "sm": 6,
                     "doNotSave": true,
@@ -183,10 +138,7 @@
                 },
                 "_openApiCaptchaCode": {
                     "type": "text",
-                    "label": {
-                        "en": "CAPTCHA answer (if requested)",
-                        "de": "CAPTCHA-Antwort (falls angefordert)"
-                    },
+                    "label": "CAPTCHA answer (if requested)",
                     "xs": 12,
                     "sm": 6,
                     "doNotSave": true,
@@ -196,10 +148,7 @@
                 },
                 "_openApiCaptcha": {
                     "type": "sendTo",
-                    "label": {
-                        "en": "Show current CAPTCHA",
-                        "de": "Aktuelles CAPTCHA anzeigen"
-                    },
+                    "label": "Show current CAPTCHA",
                     "xs": 12,
                     "sm": 6,
                     "command": "openApiCaptcha",
@@ -208,10 +157,7 @@
                 },
                 "_openApiAuthenticate": {
                     "type": "sendTo",
-                    "label": {
-                        "en": "Log in / confirm login",
-                        "de": "Anmelden / Anmeldung bestätigen"
-                    },
+                    "label": "Log in / confirm login",
                     "xs": 12,
                     "sm": 6,
                     "command": "openApiAuthenticate",
@@ -220,48 +166,18 @@
                     "timeout": 90000,
                     "doNotSave": true,
                     "result": {
-                        "CONNECTED": {
-                            "en": "Connected",
-                            "de": "Verbunden"
-                        }
+                        "CONNECTED": "Connected"
                     },
                     "error": {
-                        "MFA_REQUIRED": {
-                            "en": "MFA_REQUIRED",
-                            "de": "MFA_REQUIRED"
-                        },
-                        "CAPTCHA_REQUIRED": {
-                            "en": "CAPTCHA_REQUIRED",
-                            "de": "CAPTCHA_REQUIRED"
-                        },
-                        "MISSING_CREDENTIALS": {
-                            "en": "MISSING_CREDENTIALS",
-                            "de": "MISSING_CREDENTIALS"
-                        },
-                        "USER_AUTH_FAILED": {
-                            "en": "USER_AUTH_FAILED",
-                            "de": "USER_AUTH_FAILED"
-                        },
-                        "APP_AUTH_FAILED": {
-                            "en": "APP_AUTH_FAILED",
-                            "de": "APP_AUTH_FAILED"
-                        },
-                        "AUTH_REQUIRED": {
-                            "en": "AUTH_REQUIRED",
-                            "de": "AUTH_REQUIRED"
-                        },
-                        "NETWORK_ERROR": {
-                            "en": "NETWORK_ERROR",
-                            "de": "NETWORK_ERROR"
-                        },
-                        "QUOTA_EXHAUSTED": {
-                            "en": "QUOTA_EXHAUSTED",
-                            "de": "QUOTA_EXHAUSTED"
-                        },
-                        "DISABLED": {
-                            "en": "DISABLED",
-                            "de": "DISABLED"
-                        }
+                        "MFA_REQUIRED": "SMS confirmation required",
+                        "CAPTCHA_REQUIRED": "CAPTCHA required",
+                        "MISSING_CREDENTIALS": "Missing credentials",
+                        "USER_AUTH_FAILED": "Account login failed",
+                        "APP_AUTH_FAILED": "Application authentication failed",
+                        "AUTH_REQUIRED": "Login required",
+                        "NETWORK_ERROR": "Network error",
+                        "QUOTA_EXHAUSTED": "Request quota exhausted",
+                        "DISABLED": "Disabled"
                     }
                 }
             }

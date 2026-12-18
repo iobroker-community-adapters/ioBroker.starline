@@ -83,7 +83,7 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         adapter.config.login = '';
         adapter.config.password = '';
         await adapter.trigger('ready');
-        assert.equal(adapter.states['info.connection'].val, false);
+        assert.equal(adapter.states['info.connection'].val, true);
         assert.equal(adapter.states['openapi.info.connection'].val, true);
         sinon.assert.notCalled(https.request);
         sinon.assert.notCalled(adapter.log.error);
@@ -92,9 +92,36 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         adapter.config.openApiAppSecret = '';
         await adapter.trigger('ready');
         await settle();
-        assert.equal(adapter.states['info.connection'].val, true);
+        assert.equal(adapter.states['info.connection'].val, false);
+        assert.equal(adapter.states['car.car_state.arm'].val, true);
         assert.equal(adapter.states['openapi.info.authStatus'].val, 'MISSING_CREDENTIALS');
         sinon.assert.notCalled(fetch);
+    });
+    it('reports disconnected when both connections are disabled', async () => {
+        adapter.config.legacyEnabled = false;
+        adapter.config.openApiEnabled = false;
+        await adapter.trigger('ready');
+        assert.equal(adapter.states['info.connection'].val, false);
+        sinon.assert.notCalled(fetch);
+        sinon.assert.notCalled(https.request);
+    });
+    it('reports a Web login failure even if OpenAPI is connected', async () => {
+        adapter.config.password = '';
+        await adapter.trigger('ready');
+        assert.equal(adapter.states['openapi.info.connection'].val, true);
+        assert.equal(adapter.states['info.connection'].val, false);
+    });
+    it('updates the instance indicator when the only enabled connection fails and reconnects', async () => {
+        adapter.config.legacyEnabled = false;
+        await adapter.trigger('ready');
+        fetch.onCall(fetch.callCount).resolves(reply({ code: 401 }));
+        await adapter.trigger('stateChange', 'starline.0.openapi.refresh', { val: true, ack: false });
+        assert.equal(adapter.states['info.connection'].val, false);
+        const callback = { id: 1, ack: false, time: Date.now(), message: {} };
+        await adapter.trigger('message', { command: 'openApiAuthenticate', message: {}, from: 'admin.0', callback });
+        await settle();
+        assert.equal(adapter.states['info.connection'].val, true);
+        sinon.assert.calledWith(adapter.sendTo, 'admin.0', 'openApiAuthenticate', { result: 'CONNECTED' }, callback);
     });
     it('cannot route OpenAPI state writes into the Web command handler', async () => {
         await adapter.trigger('ready');
@@ -138,6 +165,7 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         await adapter.trigger('unload', callback);
         sinon.assert.calledOnce(callback);
         assert.equal(adapter.states['openapi.info.connection'].val, false);
+        assert.equal(adapter.states['info.connection'].val, false);
         assert.equal(adapter.pendingTimers().length, 0);
     });
 });

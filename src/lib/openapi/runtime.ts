@@ -33,6 +33,7 @@ type Client = Pick<
     'budget' | 'cookie' | 'authenticate' | 'listDevices' | 'deviceData' | 'close'
 >;
 interface RuntimeOptions {
+    onConnectionChange?: (connected: boolean) => Promise<void>;
     clock?: () => number;
     fetch?: typeof globalThis.fetch;
     Client?: new (options: ClientOptions) => Client;
@@ -130,7 +131,7 @@ export class OpenApiRuntime {
     }
 
     /**
-     * Updates only the independent OpenAPI connection status.
+     * Publishes the OpenAPI status and informs the instance about its connection.
      *
      * @param status Sanitized connection status
      */
@@ -139,6 +140,7 @@ export class OpenApiRuntime {
             return;
         }
         this.status = status;
+        await this.options.onConnectionChange?.(status === 'CONNECTED');
         await this.state('info.authStatus', status);
         await this.state('info.connection', status === 'CONNECTED', 'boolean', 'indicator.connected');
         await this.state('info.lastError', ['CONNECTED', 'DISABLED', 'CONNECTING'].includes(status) ? '' : status);

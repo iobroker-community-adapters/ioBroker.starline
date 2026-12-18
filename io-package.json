@@ -117,6 +117,7 @@
     "icon": "logo-192x192.png",
     "enabled": false,
     "compact": true,
+    "messagebox": true,
     "nogit": true,
     "extIcon": "https://raw.githubusercontent.com/instalator/ioBroker.starline/master/admin/logo-192x192.png",
     "keywords": [
