@@ -68,6 +68,7 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
     });
     it('declares the translated connection name in the instance metadata', () => {
         const obj = require('../../../io-package.json').instanceObjects.find(o => o._id === 'info.connection');
+        assert.ok(obj);
         assert.equal(obj.common.name.de, 'Verbunden');
         assert.equal(Object.keys(obj.common.name).length, 11);
     });
@@ -97,7 +98,11 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         assert.equal(label(api + 'state').de, 'Fahrzeugstatus');
         assert.deepEqual(label('car.control.arm'), custom);
         assert.deepEqual(label(api + 'state.webasto'), custom);
-        assert.equal(adapter.states['car.control.arm'].val, true);
+        assert.deepEqual(adapter.states['car.control.arm'], { val: true, ack: true });
+        assert.equal(
+            adapter.setStateAsync.getCalls().some(call => call.args[0].startsWith('car.control.')),
+            false,
+        );
         assert.equal(adapter.objects[api + 'state.arm'].native.marker, 1);
         assert.deepEqual(adapter.objects['car.car_state.arm'].common.custom, { history: true });
         assert.equal(
