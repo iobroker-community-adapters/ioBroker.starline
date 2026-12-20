@@ -66,6 +66,50 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         await adapter.trigger('unload', () => {});
         global.fetch = savedFetch;
     });
+    it('declares the translated connection name in the instance metadata', () => {
+        const obj = require('../../../io-package.json').instanceObjects.find(o => o._id === 'info.connection');
+        assert.ok(obj);
+        assert.equal(obj.common.name.de, 'Verbunden');
+        assert.equal(Object.keys(obj.common.name).length, 11);
+    });
+
+    it('migrates only default names in both trees and preserves custom metadata and control values', async () => {
+        const api = 'openapi.devices.123.';
+        const custom = { en: 'Mine', de: 'Mein Name' };
+        const seed = (id, name) => {
+            adapter.objects[id] = { type: 'state', common: { name, custom: { history: true } }, native: { marker: 1 } };
+        };
+        seed('car.alias', 'Camper');
+        seed('car.car_state.arm', require('./load')('../objects').STATES['car_state.arm'].name);
+        seed('car.control.poke', 'Horn Signal');
+        seed('car.control.arm', custom);
+        adapter.states['car.control.arm'] = { val: true, ack: true };
+        seed(api + 'state.arm', 'state.arm');
+        seed(api + 'state.webasto', custom);
+        adapter.objects[api + 'state'] = { type: 'channel', common: { name: 'state' }, native: {} };
+        await adapter.trigger('ready');
+        await settle();
+        const label = id => adapter.objects[id].common.name;
+        assert.equal(label('car.alias'), 'Camper');
+        assert.equal(adapter.objects['car.control.ign'], undefined);
+        assert.equal(label('car.car_state.arm').de, 'Alarmanlage scharf');
+        assert.deepEqual(label('car.car_state.arm'), label(api + 'state.arm'));
+        assert.equal(label('car.control.poke').de, 'Hupen');
+        assert.equal(label(api + 'state').de, 'Fahrzeugstatus');
+        assert.deepEqual(label('car.control.arm'), custom);
+        assert.deepEqual(label(api + 'state.webasto'), custom);
+        assert.deepEqual(adapter.states['car.control.arm'], { val: true, ack: true });
+        assert.equal(
+            adapter.setStateAsync.getCalls().some(call => call.args[0].startsWith('car.control.')),
+            false,
+        );
+        assert.equal(adapter.objects[api + 'state.arm'].native.marker, 1);
+        assert.deepEqual(adapter.objects['car.car_state.arm'].common.custom, { history: true });
+        assert.equal(
+            fetch.getCalls().some(c => c.args[0].toString().endsWith('/async')),
+            false,
+        );
+    });
     it('keeps Web enabled when the new switch is absent and reads both independent state trees', async () => {
         await adapter.trigger('ready');
         await settle();

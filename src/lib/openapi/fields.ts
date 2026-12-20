@@ -443,6 +443,7 @@ export const fields: readonly Field[] = [
     {
         source: 'electric_status.battery_wt',
         key: 'electric_status.battery_wt',
+        unit: 'kWh',
         type: 'number',
     },
     {
@@ -460,6 +461,7 @@ export const fields: readonly Field[] = [
     {
         source: 'electric_status.soh_kwth',
         key: 'electric_status.soh_kwth',
+        unit: 'kWh',
         type: 'number',
     },
     {

@@ -179,7 +179,19 @@
       "type": "state",
       "common": {
         "role": "indicator.connected",
-        "name": "If connected to starline",
+        "name": {
+          "en": "Connected",
+          "de": "Verbunden",
+          "ru": "Подключено",
+          "uk": "Підключено",
+          "fr": "Connecté",
+          "it": "Connesso",
+          "es": "Conectado",
+          "pt": "Ligado",
+          "nl": "Verbonden",
+          "pl": "Połączono",
+          "zh-cn": "已连接"
+        },
         "type": "boolean",
         "read": true,
         "write": false,

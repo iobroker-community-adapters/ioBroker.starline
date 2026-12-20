@@ -30,6 +30,10 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
 
 The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It is disabled by default and requires your own developer application. See [setup, states and request accounting](docs/openapi.md).
 
+## State names on upgrade
+
+Vehicle states keep their IDs. The adapter translates recognized default names and leaves custom names and control values intact. ioBroker preserves existing instance object names, so `info.connection` may retain its previous English name after an upgrade. New instances use the translated name.
+
 ## Changelog
 
 <!--
@@ -37,6 +41,7 @@ The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It 
     ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (tglynx) Localize Web and OpenAPI state names while preserving custom names and state IDs.
 - (tglynx) Add an optional read-only StarLine OpenAPI connection with separate credentials and vehicle states.
 
 ### 2.0.0 (2026-12-17)
