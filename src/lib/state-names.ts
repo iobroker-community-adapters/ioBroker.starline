@@ -1,5 +1,16 @@
-import { labels } from './state-labels';
+import en from './i18n/en.json';
+import de from './i18n/de.json';
+import ru from './i18n/ru.json';
+import uk from './i18n/uk.json';
+import fr from './i18n/fr.json';
+import it from './i18n/it.json';
+import es from './i18n/es.json';
+import pt from './i18n/pt.json';
+import nl from './i18n/nl.json';
+import pl from './i18n/pl.json';
+import zhcn from './i18n/zh-cn.json';
 
+const translations = { en, de, ru, uk, fr, it, es, pt, nl, pl, 'zh-cn': zhcn };
 const oldControls: Record<string, string> = {
     valet: 'Valet Mode',
     hijack: 'Anti-Hijack Mode',
@@ -15,45 +26,12 @@ const oldControls: Record<string, string> = {
     checkballance: 'Check Balance',
     checktemp: 'Check Temperature',
 };
-const compound: Record<string, string[]> = {
-    'control.ign': ['r_start'],
-    'control.webasto': ['heater'],
-    webasto_timer: ['heater', 'timer'],
-    r_start_timer: ['r_start', 'timer'],
-    shock_bpass: ['shock', 'bypass'],
-    tilt_bpass: ['tilt', 'bypass'],
-    add_sens_bpass: ['add', 'bypass'],
-    shock_h: ['shock', 'high'],
-    shock_l: ['shock', 'low'],
-    add_h: ['add', 'high'],
-    add_l: ['add', 'low'],
-    heater_liquid_temp: ['heater', 'liquid'],
-    heater_air_temp: ['heater', 'air'],
-    motohours_reset_ts: ['motohrs', 'reset'],
-    fuel_litres: ['fuel', 'l'],
-    fuel_percent: ['fuel', '%'],
-    battery_percents: ['battery', '%'],
-    battery_wt: ['battery', 'kWh'],
-    soh_percents: ['soh', '%'],
-    soh_kwth: ['soh', 'kWh'],
+
+// The two Russian coordinate defaults were transposed in 1.2.0.
+const oldCoordinates: Record<string, string> = {
+    'position.latitude': 'Координаты долготы',
+    'position.longitude': 'Координаты широты',
 };
-/**
- * Resolve a relative state path to shared labels.
- *
- * @param key Normalized state path
- */
-function parts(key: string): string[] {
-    const leaf = key.split('.').pop() ?? key;
-    const name = Object.hasOwn(labels, key) || Object.hasOwn(compound, key) ? key : leaf;
-    const terms = compound[name] ?? [name];
-    if (key.startsWith('alarm_state.')) {
-        return ['alarm', ...terms];
-    }
-    if (leaf === 'ts' || leaf === 'timestamp') {
-        return [key.split('.')[0], leaf];
-    }
-    return terms;
-}
 
 /**
  * Replace only known defaults for this exact path. Preserve user strings and translation objects.
@@ -69,7 +47,7 @@ export function displayName(
     original: string,
     id: string,
 ): ioBroker.StringOrTranslated {
-    const legacy = key.startsWith('control.') ? oldControls[key.slice(8)] : undefined;
+    const legacy = key.startsWith('control.') ? oldControls[key.slice(8)] : oldCoordinates[key];
     if (previous !== undefined && previous !== original && previous !== legacy && previous !== id) {
         return previous;
     }
@@ -77,10 +55,15 @@ export function displayName(
         .replace(/^devices\.\d+\./, '')
         .replace(/^car_state\./, 'state.')
         .replace(/^car_alr_state\./, 'alarm_state.');
-    const keys = parts(normalized);
+
+    const leaf = normalized.split('.').pop() ?? normalized;
     const result: ioBroker.Translated = { en: '' };
-    for (const lang of Object.keys(labels.alias) as ioBroker.Languages[]) {
-        result[lang] = keys.map(k => labels[k]?.[lang] ?? labels[k.split('.').pop() ?? k]?.[lang] ?? k).join(' · ');
+    for (const [language, labels] of Object.entries(translations)) {
+        const dictionary: Record<string, string> = labels;
+        const lookup = (id: string): string => (Object.hasOwn(dictionary, id) ? dictionary[id] : original);
+        const value = lookup(Object.hasOwn(dictionary, normalized) ? normalized : leaf);
+
+        result[language as ioBroker.Languages] = value;
     }
     return result;
 }
