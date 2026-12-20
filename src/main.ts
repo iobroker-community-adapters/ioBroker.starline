@@ -8,6 +8,7 @@ import { stringify } from 'node:querystring';
 import * as utils from '@iobroker/adapter-core';
 
 import { CONTROL_ACTIONS, STATES } from './lib/objects';
+import { OpenApiRuntime } from './lib/openapi/runtime';
 
 const HOST = 'starline-online.ru';
 /** Polling interval when the configured one is not a positive number */
@@ -120,6 +121,10 @@ class Starline extends utils.Adapter {
     private readonly knownVehicles = new Set<string>();
     /** IDs of the state objects written since the start */
     private readonly knownObjects = new Set<string>();
+    private openApi: OpenApiRuntime | undefined;
+    private webConnected = false;
+    private openApiConnected = false;
+    private unloading = false;
     private reloadTimer: ioBroker.Timeout | undefined;
     private reAuthTimer: ioBroker.Timeout | undefined;
 
@@ -131,6 +136,9 @@ class Starline extends utils.Adapter {
         this.on('ready', this.onReady.bind(this));
         this.on('stateChange', this.onStateChange.bind(this));
         this.on('unload', this.onUnload.bind(this));
+        this.on('message', message => {
+            void this.openApi?.handleMessage(message).catch(() => this.log.warn('Open API: MESSAGE_ERROR'));
+        });
     }
 
     /**
@@ -138,15 +146,25 @@ class Starline extends utils.Adapter {
      */
     private async onReady(): Promise<void> {
         await this.migratePassword();
-        if (this.config.login && this.config.password) {
+        this.openApi = new OpenApiRuntime(this, {
+            onConnectionChange: async connected => {
+                if (this.openApiConnected !== connected) {
+                    this.openApiConnected = connected;
+                    await this.updateInstanceConnection();
+                }
+            },
+        });
+        await this.updateInstanceConnection();
+        if (this.config.legacyEnabled !== false && this.config.login && this.config.password) {
             const interval = Number(this.config.interval);
             this.pollInterval = interval > 0 ? interval : DEFAULT_INTERVAL;
             // the commands of all vehicles, also of those added later
             this.subscribeStates('*.control.*');
             void this.gotoWeb();
-        } else {
+        } else if (this.config.legacyEnabled !== false) {
             this.log.error('Error! Is not set LOGIN and PASSWORD!');
         }
+        await this.openApi.start().catch(() => this.log.warn('Open API: START_ERROR'));
     }
 
     /**
@@ -177,18 +195,33 @@ class Starline extends utils.Adapter {
         }
     }
 
+    /** Reports whether all enabled connections are available. */
+    private async updateInstanceConnection(): Promise<void> {
+        const webEnabled = this.config.legacyEnabled !== false;
+        const apiEnabled = this.config.openApiEnabled === true;
+        const connected =
+            !this.unloading &&
+            (webEnabled || apiEnabled) &&
+            (!webEnabled || this.webConnected) &&
+            (!apiEnabled || this.openApiConnected);
+        await this.setStateAsync('info.connection', { val: connected, ack: true });
+    }
+
     /**
      * Clears all timers.
      *
      * @param callback - must be called under any circumstances
      */
-    private onUnload(callback: () => void): void {
+    private async onUnload(callback: () => void): Promise<void> {
         this.clearTimeout(this.reloadTimer);
         this.clearTimeout(this.reAuthTimer);
+        this.unloading = true;
         try {
+            await Promise.all([this.openApi?.stop(), this.updateInstanceConnection()]);
             this.log.debug('cleaned everything up...');
-            callback();
         } catch {
+            this.log.warn('Open API: STOP_ERROR');
+        } finally {
             callback();
         }
     }
@@ -201,6 +234,13 @@ class Starline extends utils.Adapter {
      */
     private async onStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
         if (!id || !state || state.ack) {
+            return;
+        }
+        if (this.openApi?.ownsState(id)) {
+            await this.openApi.handleStateChange(id, state);
+            return;
+        }
+        if (this.config.legacyEnabled === false) {
             return;
         }
         const parts = id.split('.');
@@ -292,7 +332,8 @@ class Starline extends utils.Adapter {
             this.log.debug(`auth_web-cookie: ${this.header}`);
             this.log.debug(`get_data (phpsesid) ${this.sesId}`);
             this.log.debug(`get_data (token) ${this.userAgentId}`);
-            void this.setState('info.connection', true, true);
+            this.webConnected = true;
+            await this.updateInstanceConnection();
             await this.getData();
         }
     }
@@ -493,7 +534,10 @@ class Starline extends utils.Adapter {
      * Logs in again after 10 minutes.
      */
     private reAuth(): void {
-        void this.setState('info.connection', false, true);
+        this.webConnected = false;
+        void this.updateInstanceConnection().catch(() =>
+            this.log.warn('Could not update the instance connection state'),
+        );
         this.log.error('Re-authorization, and receiving data in 10 minutes.');
         // only one pending login, also when several requests fail at the same time
         this.clearTimeout(this.reAuthTimer);
