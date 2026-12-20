@@ -67,3 +67,28 @@ export function displayName(
     }
     return result;
 }
+
+const webUnits: Record<string, string> = {
+    'position.s': 'km/h',
+    'position.dir': '°',
+    'position.ts': 's',
+    ts_activity: 's',
+    shortParking: 'min',
+    longParking: 'min',
+    ctemp: '°C',
+    etemp: '°C',
+    mayak_temp: '°C',
+};
+
+/** Fill missing metadata without overwriting user-defined units, labels or descriptions.
+ * @param key Web state key
+ * @param previous Existing metadata
+ */
+export function webMetadata(key: string, previous?: ioBroker.StateCommon): Partial<ioBroker.StateCommon> {
+    if (key === 'battery' && previous?.desc === undefined) {
+        return { desc: displayName('batteryDescription', undefined, 'Battery', 'batteryDescription') };
+    }
+    if (key === 'status' && previous?.states === undefined) return { states: { 1: 'Online', 2: 'Offline' } };
+    if (previous?.unit === undefined && Object.hasOwn(webUnits, key)) return { unit: webUnits[key] };
+    return {};
+}

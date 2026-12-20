@@ -133,6 +133,9 @@ export class OpenApiRuntime {
         const signature = JSON.stringify(definition);
         if (this.definitions.get(id) !== signature) {
             const previous = await this.adapter.getObjectAsync(id);
+            if (/^devices\.\d+\.status$/.test(key) && previous?.common.states === undefined) {
+                definition.states = { 1: 'Online', 2: 'Offline' };
+            }
             definition.name = displayName(
                 key,
                 previous?.common.name,

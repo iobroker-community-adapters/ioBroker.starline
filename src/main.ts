@@ -9,7 +9,7 @@ import * as utils from '@iobroker/adapter-core';
 
 import { CONTROL_ACTIONS, STATES } from './lib/objects';
 import { OpenApiRuntime } from './lib/openapi/runtime';
-import { displayName } from './lib/state-names';
+import { displayName, webMetadata } from './lib/state-names';
 
 const HOST = 'starline-online.ru';
 /** Polling interval when the configured one is not a positive number */
@@ -489,10 +489,12 @@ class Starline extends utils.Adapter {
         const id = `${alias}.${key}`;
         if (!this.knownObjects.has(id)) {
             const definition = STATES[key];
+            const previous = await this.getObjectAsync(id);
             await this.extendObjectAsync(id, {
                 type: 'state',
                 common: {
-                    name: displayName(key, (await this.getObjectAsync(id))?.common.name, definition.name || id, id),
+                    ...webMetadata(key, previous?.type === 'state' ? previous.common : undefined),
+                    name: displayName(key, previous?.common.name, definition.name || id, id),
                     type: definition.type,
                     role: definition.role,
                     read: definition.read,
