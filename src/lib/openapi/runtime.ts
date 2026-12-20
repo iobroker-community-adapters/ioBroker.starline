@@ -1,4 +1,3 @@
-import { displayName } from '../state-names';
 import { createHash } from 'node:crypto';
 import type * as utils from '@iobroker/adapter-core';
 import {
@@ -13,6 +12,7 @@ import {
     record,
 } from './client';
 import { mapDevice } from './mapping';
+import { displayName } from '../state-names';
 
 type Adapter = Pick<
     InstanceType<typeof utils.Adapter>,

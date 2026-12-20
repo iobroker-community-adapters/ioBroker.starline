@@ -66,6 +66,12 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         await adapter.trigger('unload', () => {});
         global.fetch = savedFetch;
     });
+    it('declares the translated connection name in the instance metadata', () => {
+        const obj = require('../../../io-package.json').instanceObjects.find(o => o._id === 'info.connection');
+        assert.equal(obj.common.name.de, 'Verbunden');
+        assert.equal(Object.keys(obj.common.name).length, 11);
+    });
+
     it('migrates only default names in both trees and preserves custom metadata and control values', async () => {
         const api = 'openapi.devices.123.';
         const custom = { en: 'Mine', de: 'Mein Name' };
@@ -73,7 +79,6 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
             adapter.objects[id] = { type: 'state', common: { name, custom: { history: true } }, native: { marker: 1 } };
         };
         seed('car.alias', 'Camper');
-        seed('info.connection', 'If connected to starline');
         seed('car.car_state.arm', require('./load')('../objects').STATES['car_state.arm'].name);
         seed('car.control.poke', 'Horn Signal');
         seed('car.control.arm', custom);
@@ -86,7 +91,6 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         const label = id => adapter.objects[id].common.name;
         assert.equal(label('car.alias'), 'Camper');
         assert.equal(adapter.objects['car.control.ign'], undefined);
-        assert.equal(label('info.connection').de, 'Verbunden');
         assert.equal(label('car.car_state.arm').de, 'Alarmanlage scharf');
         assert.deepEqual(label('car.car_state.arm'), label(api + 'state.arm'));
         assert.equal(label('car.control.poke').de, 'Hupen');

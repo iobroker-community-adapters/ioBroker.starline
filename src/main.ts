@@ -1,4 +1,3 @@
-import { displayName } from './lib/state-names';
 /*
  * ioBroker adapter for StarLine car alarm systems, using the web interface of starline-online.ru
  */
@@ -10,6 +9,7 @@ import * as utils from '@iobroker/adapter-core';
 
 import { CONTROL_ACTIONS, STATES } from './lib/objects';
 import { OpenApiRuntime } from './lib/openapi/runtime';
+import { displayName } from './lib/state-names';
 
 const HOST = 'starline-online.ru';
 /** Polling interval when the configured one is not a positive number */
@@ -147,14 +147,6 @@ class Starline extends utils.Adapter {
      */
     private async onReady(): Promise<void> {
         await this.migratePassword();
-        const connection = await this.getObjectAsync('info.connection');
-        if (connection?.type === 'state' && connection.common.name === 'If connected to starline') {
-            await this.extendObjectAsync('info.connection', {
-                common: {
-                    name: displayName('info.connection', undefined, 'If connected to starline', 'info.connection'),
-                },
-            });
-        }
         this.openApi = new OpenApiRuntime(this, {
             onConnectionChange: async connected => {
                 if (this.openApiConnected !== connected) {
