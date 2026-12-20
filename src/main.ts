@@ -512,10 +512,6 @@ class Starline extends utils.Adapter {
      * @param alias alias of the vehicle
      */
     private async checkControlObjects(alias: string): Promise<void> {
-        const marker = `${alias}.control`;
-        if (this.knownObjects.has(marker)) {
-            return;
-        }
         const existingVehicle = await this.getObjectAsync(`${alias}.alias`);
         for (const [action, definition] of Object.entries(CONTROL_ACTIONS)) {
             const id = `${alias}.control.${action}`;
@@ -531,7 +527,6 @@ class Starline extends utils.Adapter {
                 await this.extendObjectAsync(id, { common: { name } });
             }
         }
-        this.knownObjects.add(marker);
     }
 
     /**
