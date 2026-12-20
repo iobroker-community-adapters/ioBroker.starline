@@ -1,3 +1,4 @@
+import { displayName } from '../state-names';
 import { createHash } from 'node:crypto';
 import type * as utils from '@iobroker/adapter-core';
 import {
@@ -110,17 +111,34 @@ export class OpenApiRuntime {
         for (let i = 2; i < parts.length; i++) {
             const parent = parts.slice(0, i).join('.');
             if (!this.definitions.has(parent)) {
-                await this.adapter.setObjectNotExistsAsync(parent, {
-                    type: 'channel',
-                    common: { name: parts[i - 1] },
-                    native: {},
-                });
+                const previous = await this.adapter.getObjectAsync(parent);
+                const segment = parts[i - 1];
+                const name =
+                    i === 3 && parts[1] === 'devices'
+                        ? (previous?.common.name ?? segment)
+                        : displayName(segment, previous?.common.name, segment, parent);
+                if (!previous) {
+                    await this.adapter.setObjectNotExistsAsync(parent, {
+                        type: 'channel',
+                        common: { name },
+                        native: {},
+                    });
+                } else if (previous.type === 'channel' && name !== previous.common.name) {
+                    await this.adapter.extendObjectAsync(parent, { common: { name } });
+                }
                 this.definitions.set(parent, 'channel');
             }
         }
         const definition: ioBroker.StateCommon = { name: key, type, role, read: true, write: false, ...common };
         const signature = JSON.stringify(definition);
         if (this.definitions.get(id) !== signature) {
+            const previous = await this.adapter.getObjectAsync(id);
+            definition.name = displayName(
+                key,
+                previous?.common.name,
+                typeof definition.name === 'string' ? definition.name : key,
+                id,
+            );
             await this.adapter.extendObjectAsync(id, { type: 'state', common: definition, native: {} });
             this.definitions.set(id, signature);
         }

@@ -1,3 +1,4 @@
+import { displayName } from './lib/state-names';
 /*
  * ioBroker adapter for StarLine car alarm systems, using the web interface of starline-online.ru
  */
@@ -146,6 +147,14 @@ class Starline extends utils.Adapter {
      */
     private async onReady(): Promise<void> {
         await this.migratePassword();
+        const connection = await this.getObjectAsync('info.connection');
+        if (connection?.type === 'state' && connection.common.name === 'If connected to starline') {
+            await this.extendObjectAsync('info.connection', {
+                common: {
+                    name: displayName('info.connection', undefined, 'If connected to starline', 'info.connection'),
+                },
+            });
+        }
         this.openApi = new OpenApiRuntime(this, {
             onConnectionChange: async connected => {
                 if (this.openApiConnected !== connected) {
@@ -491,7 +500,7 @@ class Starline extends utils.Adapter {
             await this.extendObjectAsync(id, {
                 type: 'state',
                 common: {
-                    name: definition.name ? definition.name : id,
+                    name: displayName(key, (await this.getObjectAsync(id))?.common.name, definition.name || id, id),
                     type: definition.type,
                     role: definition.role,
                     read: definition.read,
@@ -506,28 +515,31 @@ class Starline extends utils.Adapter {
     }
 
     /**
-     * Creates the control states of a vehicle that has no alias object yet.
+     * Creates controls for new vehicles and migrates existing names without resetting commands.
      *
      * @param alias alias of the vehicle
      */
     private async checkControlObjects(alias: string): Promise<void> {
-        const obj = await this.getObjectAsync(`${alias}.alias`).catch(() => null);
-        if (!obj) {
-            for (const [action, definition] of Object.entries(CONTROL_ACTIONS)) {
-                await this.extendObjectAsync(`${alias}.control.${action}`, {
-                    type: 'state',
-                    common: {
-                        name: definition.name || action,
-                        type: definition.type,
-                        role: definition.role,
-                        read: definition.read,
-                        write: definition.write,
-                    },
-                    native: {},
-                });
-                await this.setStateAsync(`${alias}.control.${action}`, { val: false, ack: true });
+        const marker = `${alias}.control`;
+        if (this.knownObjects.has(marker)) {
+            return;
+        }
+        const existingVehicle = await this.getObjectAsync(`${alias}.alias`);
+        for (const [action, definition] of Object.entries(CONTROL_ACTIONS)) {
+            const id = `${alias}.control.${action}`;
+            const old = await this.getObjectAsync(id);
+            if (!old && existingVehicle) {
+                continue;
+            }
+            const name = displayName(`control.${action}`, old?.common.name, definition.name || action, id);
+            if (!old) {
+                await this.extendObjectAsync(id, { type: 'state', common: { ...definition, name }, native: {} });
+                await this.setStateAsync(id, { val: false, ack: true });
+            } else if (old.type === 'state' && name !== old.common.name) {
+                await this.extendObjectAsync(id, { common: { name } });
             }
         }
+        this.knownObjects.add(marker);
     }
 
     /**

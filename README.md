@@ -37,6 +37,7 @@ The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It 
     ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (tglynx) Localize Web and OpenAPI state names while preserving custom names and state IDs.
 - (tglynx) Add an optional read-only StarLine OpenAPI connection with separate credentials and vehicle states.
 
 ### 2.0.0 (2026-12-17)

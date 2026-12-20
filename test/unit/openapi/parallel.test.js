@@ -66,6 +66,41 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         await adapter.trigger('unload', () => {});
         global.fetch = savedFetch;
     });
+    it('migrates only default names in both trees and preserves custom metadata and control values', async () => {
+        const api = 'openapi.devices.123.';
+        const custom = { en: 'Mine', de: 'Mein Name' };
+        const seed = (id, name) => {
+            adapter.objects[id] = { type: 'state', common: { name, custom: { history: true } }, native: { marker: 1 } };
+        };
+        seed('car.alias', 'Camper');
+        seed('info.connection', 'If connected to starline');
+        seed('car.car_state.arm', require('./load')('../objects').STATES['car_state.arm'].name);
+        seed('car.control.poke', 'Horn Signal');
+        seed('car.control.arm', custom);
+        adapter.states['car.control.arm'] = { val: true, ack: true };
+        seed(api + 'state.arm', 'state.arm');
+        seed(api + 'state.webasto', custom);
+        adapter.objects[api + 'state'] = { type: 'channel', common: { name: 'state' }, native: {} };
+        await adapter.trigger('ready');
+        await settle();
+        const label = id => adapter.objects[id].common.name;
+        assert.equal(label('car.alias'), 'Camper');
+        assert.equal(adapter.objects['car.control.ign'], undefined);
+        assert.equal(label('info.connection').de, 'Verbunden');
+        assert.equal(label('car.car_state.arm').de, 'Alarmanlage scharf');
+        assert.deepEqual(label('car.car_state.arm'), label(api + 'state.arm'));
+        assert.equal(label('car.control.poke').de, 'Hupen');
+        assert.equal(label(api + 'state').de, 'Fahrzeugstatus');
+        assert.deepEqual(label('car.control.arm'), custom);
+        assert.deepEqual(label(api + 'state.webasto'), custom);
+        assert.equal(adapter.states['car.control.arm'].val, true);
+        assert.equal(adapter.objects[api + 'state.arm'].native.marker, 1);
+        assert.deepEqual(adapter.objects['car.car_state.arm'].common.custom, { history: true });
+        assert.equal(
+            fetch.getCalls().some(c => c.args[0].toString().endsWith('/async')),
+            false,
+        );
+    });
     it('keeps Web enabled when the new switch is absent and reads both independent state trees', async () => {
         await adapter.trigger('ready');
         await settle();
