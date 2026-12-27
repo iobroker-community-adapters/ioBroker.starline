@@ -20,6 +20,10 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - 'version-update:semver-major'
+      # typescript-eslint (via @iobroker/eslint-config) only supports typescript <6.1.0
+      - dependency-name: 'typescript'
+        versions:
+          - '>=6.1.0'
 
   - package-ecosystem: 'github-actions'
     directory: '/'
