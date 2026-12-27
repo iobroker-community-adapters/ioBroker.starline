@@ -43,6 +43,7 @@ Vehicle states keep their IDs. The adapter translates recognized default names a
 ### **WORK IN PROGRESS**
 - (tglynx) Localize Web and OpenAPI state names while preserving custom names and state IDs.
 - (tglynx) Add an optional read-only StarLine OpenAPI connection with separate credentials and vehicle states.
+- (GermanBluefox) Fixed: the updates no longer stop when StarLine does not answer or the connection breaks
 
 ### 2.0.0 (2026-12-17)
 - (GermanBluefox) Fixed: vehicle data is read again after the change of the StarLine API (#224)

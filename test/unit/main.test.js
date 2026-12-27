@@ -132,6 +132,40 @@ describe('adapter with a simulated StarLine server', () => {
         assert.equal(reAuth.ms, 600000);
     });
 
+    it('logs in again after 10 minutes when the answer does not end in time', async () => {
+        const controller = new AbortController();
+        const timeout = sinon.stub(AbortSignal, 'timeout').returns(controller.signal);
+        try {
+            const server = starlineServer({}, { 'GET /device?': { body: '{"result":', hang: true } });
+            const adapter = await start(server);
+            sinon.assert.alwaysCalledWithExactly(timeout, 60000);
+            assert.deepEqual(adapter.pendingTimers(), []);
+
+            controller.abort(new Error('timeout'));
+            await settle();
+            sinon.assert.calledWithMatch(adapter.log.error, /^Error: get_data - Error: timeout/);
+            assert.deepEqual(adapter.states['info.connection'], { val: false, ack: true });
+            assert.deepEqual(
+                adapter.pendingTimers().map(timer => timer.ms),
+                [600000],
+            );
+        } finally {
+            timeout.restore();
+        }
+    });
+
+    it('logs in again after 10 minutes when the connection breaks during the answer', async () => {
+        const broken = new Error('aborted');
+        const server = starlineServer({}, { 'GET /device?': { body: '{"result":', broken } });
+        const adapter = await start(server);
+
+        sinon.assert.calledWithMatch(adapter.log.error, /^Error: get_data - Error: aborted/);
+        assert.deepEqual(
+            adapter.pendingTimers().map(timer => timer.ms),
+            [600000],
+        );
+    });
+
     it('reads the details of each vehicle when the list has no car_state (#224)', async () => {
         const { car_state, car_alr_state, services, position, ...listed } = fullDevice();
         const server = starlineServer(

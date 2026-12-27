@@ -19,6 +19,9 @@ const REAUTH_DELAY = 600_000;
 /** Wait time between a command and the next data update */
 const REFRESH_AFTER_COMMAND = 10_000;
 
+/** Longest time for one request, including its whole answer */
+const REQUEST_TIMEOUT = 60_000;
+
 /** Prefix of values that js-controller encrypted with a current system secret */
 const ENCRYPTED_PREFIX = '$/aes-192-cbc:';
 
@@ -56,7 +59,8 @@ interface CommandResponse {
 }
 
 /**
- * Sends one HTTPS request to StarLine and collects the answer.
+ * Sends one HTTPS request to StarLine and collects the answer. Rejects when the answer is not complete in time
+ * or the connection breaks, otherwise the update loop would wait forever.
  *
  * @param path path of the request
  * @param method HTTP method
@@ -70,8 +74,11 @@ function request(
     body?: string,
 ): Promise<HttpResponse> {
     return new Promise((resolve, reject) => {
-        const req = https.request({ hostname: HOST, port: 443, path, method, headers }, res => {
+        const signal = AbortSignal.timeout(REQUEST_TIMEOUT);
+        const req = https.request({ hostname: HOST, port: 443, path, method, headers, signal }, res => {
             let data = '';
+            // without this listener, Node.js drops the error of a connection that breaks during the answer
+            res.on('error', reject);
             res.on('data', (chunk: Buffer) => {
                 data += chunk.toString();
             });

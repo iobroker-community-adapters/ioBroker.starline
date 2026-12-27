@@ -104,7 +104,8 @@ function createAdapterClass() {
 
 /**
  * Creates a replacement for node:https. `respond` gets `{ method, path, headers, body }` and returns
- * `{ statusCode, headers, body }`, or an Error for a failed connection.
+ * `{ statusCode, headers, body }`, or an Error for a failed connection. With `hang: true` the answer never ends,
+ * with `broken: Error` the connection breaks after the body.
  *
  * @param {(call: {method: string, path: string, headers: Record<string, unknown>, body: string}) => any} respond
  */
@@ -129,8 +130,23 @@ function createHttps(respond) {
                 res.statusCode = answer.statusCode ?? 200;
                 res.headers = answer.headers ?? {};
                 onResponse(res);
+                options.signal?.addEventListener('abort', () => {
+                    if (res.listenerCount('error')) {
+                        res.emit('error', options.signal.reason);
+                    }
+                });
                 if (answer.body) {
                     res.emit('data', Buffer.from(answer.body));
+                }
+                if (answer.hang) {
+                    return;
+                }
+                if (answer.broken) {
+                    // like Node.js: without a listener nobody notices
+                    if (res.listenerCount('error')) {
+                        res.emit('error', answer.broken);
+                    }
+                    return;
                 }
                 res.emit('end');
             });

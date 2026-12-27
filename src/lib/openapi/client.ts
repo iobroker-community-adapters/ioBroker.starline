@@ -194,13 +194,20 @@ export class StarlineOpenApiClient {
         this.active.add(controller);
         const timer = setTimeout(() => controller.abort(), this.timeout);
         try {
-            const response = await this.fetch(`https://${host}${path}`, {
-                method,
-                headers: { Accept: 'application/json', ...headers },
-                body,
-                signal: controller.signal,
-                redirect: 'error',
+            // fetch may miss the abort while the body is read, so do not rely on it alone
+            const aborted = new Promise<never>((_resolve, reject) => {
+                controller.signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true });
             });
+            const response = await Promise.race([
+                this.fetch(`https://${host}${path}`, {
+                    method,
+                    headers: { Accept: 'application/json', ...headers },
+                    body,
+                    signal: controller.signal,
+                    redirect: 'error',
+                }),
+                aborted,
+            ]);
             if (response.status === 401 || response.status === 403) {
                 this.cookie = '';
                 throw new OpenApiError('AUTH_REQUIRED');
@@ -213,9 +220,11 @@ export class StarlineOpenApiClient {
             }
             const charset = /charset=([^; ]+)/i.exec(response.headers.get('content-type') ?? '');
             const encoding = charset ? charset[1] : host === 'developer.starline.ru' ? 'iso-8859-1' : 'utf-8';
+            // outside of the next try: a broken connection is a NETWORK_ERROR, which is retried
+            const content = await Promise.race([response.arrayBuffer(), aborted]);
             let payload: unknown;
             try {
-                payload = JSON.parse(new TextDecoder(encoding).decode(await response.arrayBuffer()));
+                payload = JSON.parse(new TextDecoder(encoding).decode(content));
                 if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
                     throw new OpenApiError('INVALID_RESPONSE');
                 }

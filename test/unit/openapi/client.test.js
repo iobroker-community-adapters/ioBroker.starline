@@ -239,6 +239,27 @@ describe('persistent request budget', () => {
     });
 });
 
+describe('OpenAPI answers that do not end', () => {
+    /** An answer whose body fails or never ends, whatever happens to the signal */
+    const answer = arrayBuffer => ({ status: 200, ok: true, headers: new Headers(), arrayBuffer });
+
+    it('ends with a network error when the body hangs and fetch misses the abort', async () => {
+        const fetch = sinon.stub().resolves(answer(() => new Promise(() => {})));
+        const client = new StarlineOpenApiClient({ credentials, fetch, timeout: 20 });
+        await assert.rejects(client.authenticate(), { message: 'NETWORK_ERROR' });
+    });
+    it('reports a connection that breaks during the body as network error, not as invalid answer', async () => {
+        const fetch = sinon.stub().resolves(answer(() => Promise.reject(new TypeError('terminated'))));
+        const client = new StarlineOpenApiClient({ credentials, fetch });
+        await assert.rejects(client.authenticate(), { message: 'NETWORK_ERROR' });
+    });
+    it('still reports an answer that is no JSON as invalid', async () => {
+        const fetch = sinon.stub().resolves(answer(async () => new TextEncoder().encode('<html>').buffer));
+        const client = new StarlineOpenApiClient({ credentials, fetch });
+        await assert.rejects(client.authenticate(), { message: 'INVALID_RESPONSE' });
+    });
+});
+
 describe('OpenAPI request lifecycle', () => {
     it('aborts an in-flight request without exposing the underlying error', async () => {
         let entered;
