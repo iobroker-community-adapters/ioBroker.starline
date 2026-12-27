@@ -386,11 +386,19 @@ export class OpenApiRuntime {
         }
         if (code === 'AUTH_REQUIRED' && this.canRecoverSession && this.client) {
             this.canRecoverSession = false;
-            this.timer = this.adapter.setTimeout(() => {
-                if (!this.stopped && this.status === 'AUTH_REQUIRED') {
-                    void this.authenticate().catch(() => this.adapter.log.warn('Open API: AUTH_ERROR'));
+            const pending = this.adapter.setTimeout(() => {
+                if (this.timer !== pending || this.stopped || this.status !== 'AUTH_REQUIRED') {
+                    return;
                 }
+                void this.authenticate()
+                    .then(status => {
+                        if (!this.stopped && status === 'CONNECTED') {
+                            this.adapter.log.info('Open API: SESSION_RECOVERED');
+                        }
+                    })
+                    .catch(() => this.adapter.log.warn('Open API: AUTH_ERROR'));
             }, 60_000);
+            this.timer = pending;
             return;
         }
         // Rejected credentials and challenges need explicit user action, not retry loops.

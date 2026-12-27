@@ -178,6 +178,8 @@ describe('independent Open API runtime', () => {
             assert.equal(c.authenticate.callCount, i);
             await fireRecovery();
             assert.equal(c.authenticate.callCount, i + 1);
+            assert.equal(adapter.log.info.callCount, i);
+            sinon.assert.calledWithExactly(adapter.log.info, 'Open API: SESSION_RECOVERED');
             assert.equal(runtime.status, 'CONNECTED');
             assert.equal(runtime.timer.ms, 180000);
         }
@@ -196,6 +198,7 @@ describe('independent Open API runtime', () => {
             await runtime.refresh();
             await fireRecovery();
             assert.equal(runtime.status, code);
+            sinon.assert.notCalled(adapter.log.info);
             assert.equal(runtime.timer, undefined);
             sinon.assert.calledTwice(c.authenticate);
         });
@@ -209,6 +212,48 @@ describe('independent Open API runtime', () => {
         assert.equal(runtime.status, 'AUTH_REQUIRED');
         assert.equal(runtime.timer, undefined);
         sinon.assert.calledTwice(c.authenticate);
+    });
+    it('ignores a cancelled recovery even when a later session has also expired', async () => {
+        await start();
+        const c = instances[0];
+        c.deviceData.onSecondCall().rejects(new OpenApiError('AUTH_REQUIRED'));
+        await runtime.refresh();
+        const first = runtime.timer;
+        await runtime.authenticate();
+        sinon.assert.calledWith(adapter.clearTimeout, first);
+        c.deviceData.onCall(c.deviceData.callCount).rejects(new OpenApiError('AUTH_REQUIRED'));
+        await runtime.refresh();
+        const second = runtime.timer;
+        first.callback();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(runtime.timer, second);
+        sinon.assert.calledTwice(c.authenticate);
+        await runtime.stop();
+        second.callback();
+        await new Promise(resolve => setImmediate(resolve));
+        sinon.assert.calledTwice(c.authenticate);
+        sinon.assert.notCalled(adapter.log.info);
+    });
+    it('serializes recovery with manual login and refresh requests', async () => {
+        await start();
+        const c = instances[0];
+        c.deviceData.onSecondCall().rejects(new OpenApiError('AUTH_REQUIRED'));
+        await runtime.refresh();
+        const login = sinon.promise();
+        c.authenticate.onSecondCall().returns(login);
+        await fireRecovery();
+        assert.equal(runtime.status, 'CONNECTING');
+        await runtime.authenticate();
+        await runtime.refresh();
+        sinon.assert.calledTwice(c.authenticate);
+        sinon.assert.calledTwice(c.deviceData);
+        sinon.assert.notCalled(adapter.log.info);
+        login.resolve(undefined);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(runtime.status, 'CONNECTED');
+        sinon.assert.calledThrice(c.deviceData);
+        sinon.assert.calledOnceWithExactly(adapter.log.info, 'Open API: SESSION_RECOVERED');
+        assert.equal(runtime.timer.ms, 180000);
     });
     it('never retries a rejected initial login', async () => {
         Client = class extends Client {
