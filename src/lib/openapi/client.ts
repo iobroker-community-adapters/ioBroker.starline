@@ -192,7 +192,8 @@ export class StarlineOpenApiClient {
         }
         const controller = new AbortController();
         this.active.add(controller);
-        const timer = setTimeout(() => controller.abort(), this.timeout);
+        // no global setTimeout: this timer needs no clearing and does not keep the process alive
+        AbortSignal.timeout(this.timeout).addEventListener('abort', () => controller.abort(), { once: true });
         try {
             const response = await this.fetch(`https://${host}${path}`, {
                 method,
@@ -233,7 +234,6 @@ export class StarlineOpenApiClient {
             // Never propagate URLs, password hashes, cookies or provider response bodies.
             throw new OpenApiError(this.closed ? 'STOPPED' : 'NETWORK_ERROR');
         } finally {
-            clearTimeout(timer);
             this.active.delete(controller);
         }
     }

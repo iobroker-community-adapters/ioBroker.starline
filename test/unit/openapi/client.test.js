@@ -259,6 +259,17 @@ describe('OpenAPI request lifecycle', () => {
         await assert.rejects(request, { message: 'STOPPED' });
         sinon.assert.calledOnce(fetch);
     });
+    it('aborts a request that gets no answer within the timeout', async () => {
+        const fetch = sinon.stub().callsFake(
+            (_url, options) =>
+                new Promise((_resolve, reject) => {
+                    options.signal.addEventListener('abort', () => reject(new Error('private URL and token')));
+                }),
+        );
+        const client = new StarlineOpenApiClient({ credentials, fetch, timeout: 20 });
+        await assert.rejects(client.authenticate(), { message: 'NETWORK_ERROR' });
+        sinon.assert.calledOnce(fetch);
+    });
     it('replaces an expired session using the user token, without logging in again', async () => {
         let now = 0;
         const fetch = sinon.stub();
