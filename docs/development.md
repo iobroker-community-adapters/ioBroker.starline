@@ -1,6 +1,6 @@
 # Development checks
 
-Use a Node.js version supported by package.json (currently Node.js 22.19 or newer).
+Use a Node.js version supported by package.json (currently Node.js 22.22.2 or newer).
 
 ```sh
 npm ci
