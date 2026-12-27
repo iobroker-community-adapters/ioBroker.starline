@@ -163,6 +163,64 @@ describe('independent Open API runtime', () => {
         assert.equal(runtime.status, 'USER_AUTH_FAILED');
         assert.equal(values.has('info.connection'), false);
     });
+    async function fireRecovery() {
+        assert.equal(runtime.timer.ms, 60000);
+        runtime.timer.callback();
+        await new Promise(resolve => setImmediate(resolve));
+    }
+    it('recovers once per lost session and returns to a single regular poll', async () => {
+        await start();
+        const c = instances[0];
+        for (let i = 1; i <= 2; i++) {
+            c.deviceData.onCall(c.deviceData.callCount).rejects(new OpenApiError('AUTH_REQUIRED'));
+            await runtime.refresh();
+            assert.equal(runtime.status, 'AUTH_REQUIRED');
+            assert.equal(c.authenticate.callCount, i);
+            await fireRecovery();
+            assert.equal(c.authenticate.callCount, i + 1);
+            assert.equal(runtime.status, 'CONNECTED');
+            assert.equal(runtime.timer.ms, 180000);
+        }
+    });
+    for (const [code, error] of [
+        ['MFA_REQUIRED', new AuthChallenge('mfa')],
+        ['CAPTCHA_REQUIRED', new AuthChallenge('captcha', 'image')],
+        ['USER_AUTH_FAILED', new OpenApiError('USER_AUTH_FAILED')],
+        ['AUTH_REQUIRED', new OpenApiError('AUTH_REQUIRED')],
+    ]) {
+        it('stops automatic login on ' + code, async () => {
+            await start();
+            const c = instances[0];
+            c.deviceData.rejects(new OpenApiError('AUTH_REQUIRED'));
+            c.authenticate.onSecondCall().rejects(error);
+            await runtime.refresh();
+            await fireRecovery();
+            assert.equal(runtime.status, code);
+            assert.equal(runtime.timer, undefined);
+            sinon.assert.calledTwice(c.authenticate);
+        });
+    }
+    it('does not loop if the first read after login is also unauthorized', async () => {
+        await start();
+        const c = instances[0];
+        c.deviceData.rejects(new OpenApiError('AUTH_REQUIRED'));
+        await runtime.refresh();
+        await fireRecovery();
+        assert.equal(runtime.status, 'AUTH_REQUIRED');
+        assert.equal(runtime.timer, undefined);
+        sinon.assert.calledTwice(c.authenticate);
+    });
+    it('never retries a rejected initial login', async () => {
+        Client = class extends Client {
+            constructor(options) {
+                super(options);
+                this.authenticate.rejects(new OpenApiError('AUTH_REQUIRED'));
+            }
+        };
+        await start();
+        assert.equal(runtime.timer, undefined);
+        sinon.assert.calledOnce(instances[0].authenticate);
+    });
     it('clears only its own connection and client at shutdown', async () => {
         await start();
         await runtime.stop();
