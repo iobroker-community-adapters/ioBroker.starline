@@ -47,6 +47,7 @@
                     "label": "Polling interval (ms)",
                     "help": "At least 10000 ms",
                     "min": 10000,
+                    "max": 2147483647,
                     "newLine": true,
                     "xs": 12,
                     "sm": 6,
