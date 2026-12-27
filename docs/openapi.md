@@ -2,9 +2,17 @@
 
 StarLine Web remains enabled by default, with its existing credentials, state paths and controls. The separate **Official Open API** settings tab is disabled by default. It requires an approved StarLine developer application (AppID and secret) and a separate StarLine account login/password configuration. The application secret and account password use ioBroker's encrypted configuration storage.
 
-Save the settings and restart the instance before using **Log in / confirm login**. If StarLine requests an SMS code or CAPTCHA, supply it in that tab and confirm again; codes are not saved. Rejected or expired account tokens and authentication challenges pause automatic requests until an explicit login. StarLine Web can continue to operate during an OpenAPI failure.
+Save the settings and restart the instance. If StarLine requests an SMS code or CAPTCHA, enter it in the **Official Open API** tab and select **Log in / confirm login**. The adapter does not store these codes. StarLine Web can continue to operate during an OpenAPI failure.
 
 This first implementation reads vehicle data only. It never sends vehicle commands, including a request for the vehicle to report a new position. `openapi.refresh` reads the provider's latest stored data. Vehicle controls are outside the scope of this change.
+
+## Session renewal and recovery
+
+On the first read after 23 hours, the adapter uses the in-memory user token to renew the session. A successful renewal logs `SESSION_RENEWED`.
+
+If an established session returns `AUTH_REQUIRED` after a successful read, polling pauses. After 60 seconds the adapter tries to sign in once with the configured OpenAPI credentials. A successful login followed by a complete data read logs `SESSION_RECOVERED` and resumes normal polling. A manual login or instance shutdown cancels the pending attempt.
+
+A rejected initial login, a second authorization failure before a successful read, or an SMS or CAPTCHA challenge requires manual action. Check `openapi.info.authStatus` and use **Log in / confirm login** after checking the credentials or entering the requested code.
 
 ## States and polling
 
