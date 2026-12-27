@@ -54,7 +54,7 @@ describe('independent Open API runtime', () => {
             setTimeout: sinon.spy((callback, ms) => ({ callback, ms })),
             clearTimeout: sinon.stub(),
             sendTo: sinon.stub(),
-            log: { warn: sinon.stub() },
+            log: { info: sinon.stub(), warn: sinon.stub() },
         };
     });
     afterEach(async () => {
@@ -67,6 +67,12 @@ describe('independent Open API runtime', () => {
         runtime = new OpenApiRuntime(adapter, { Client });
         await runtime.start();
     }
+    it('reports scheduled session renewal without logging session data', async () => {
+        await start();
+        sinon.assert.notCalled(adapter.log.info);
+        instances[0].options.onRenewed();
+        sinon.assert.calledOnceWithExactly(adapter.log.info, 'Open API: SESSION_RENEWED');
+    });
     it('is disabled by default without constructing a client', async () => {
         await start(false);
         assert.equal(instances.length, 0);

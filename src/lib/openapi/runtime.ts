@@ -245,7 +245,13 @@ export class OpenApiRuntime {
         if (this.stopped) {
             return;
         }
-        this.client = new this.Client({ credentials, budget, clock: this.clock, fetch: this.options.fetch });
+        this.client = new this.Client({
+            credentials,
+            budget,
+            clock: this.clock,
+            fetch: this.options.fetch,
+            onRenewed: () => this.adapter.log.info('Open API: SESSION_RENEWED'),
+        });
         await this.authenticate();
     }
 

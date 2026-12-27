@@ -108,6 +108,8 @@ export interface Challenge {
 
 /** Client dependencies and credentials. */
 export interface ClientOptions {
+    /** Reports successful scheduled cookie renewal without exposing credentials. */
+    onRenewed?: () => void;
     /** Independent application and account credentials. */
     credentials: Credentials;
     /** Optional HTTP implementation. */
@@ -147,6 +149,7 @@ export class StarlineOpenApiClient {
     private readonly fetch: typeof globalThis.fetch;
     private readonly clock: () => number;
     private readonly timeout: number;
+    private readonly onRenewed?: () => void;
     private appToken = '';
     private appExpires = 0;
     private slidToken = '';
@@ -164,6 +167,7 @@ export class StarlineOpenApiClient {
         this.fetch = options.fetch ?? globalThis.fetch;
         this.clock = options.clock ?? Date.now;
         this.budget = options.budget ?? new RequestBudget();
+        this.onRenewed = options.onRenewed;
         this.timeout = options.timeout ?? 15_000;
     }
 
@@ -360,6 +364,7 @@ export class StarlineOpenApiClient {
         }
         if (this.sessionExpires <= this.clock()) {
             await this.refreshSession();
+            this.onRenewed?.();
         }
         const { payload } = await this.request('developer.starline.ru', path, 'GET', undefined, {
             Cookie: this.cookie,

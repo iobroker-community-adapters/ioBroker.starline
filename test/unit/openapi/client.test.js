@@ -49,6 +49,16 @@ describe('Open API client using stubbed HTTP', () => {
         assert.equal(client.cookie, 'slnet=session-test');
         assert.equal(client.userId, '100');
     });
+    it('does not report a renewal when the user token is rejected', async () => {
+        successfulLogin();
+        const onRenewed = sinon.spy();
+        client = new StarlineOpenApiClient({ credentials, fetch, onRenewed });
+        await client.authenticate();
+        client.sessionExpires = 0;
+        fetch.onCall(4).resolves(reply({ code: 401 }));
+        await assert.rejects(client.deviceData('123'), { code: 'AUTH_REQUIRED' });
+        sinon.assert.notCalled(onRenewed);
+    });
     it('never sends a request for incomplete credentials', async () => {
         client.credentials = { ...credentials, appSecret: '' };
         await assert.rejects(client.authenticate(), { message: 'MISSING_CREDENTIALS' });
@@ -300,11 +310,14 @@ describe('OpenAPI request lifecycle', () => {
         fetch.onCall(3).resolves(reply({ code: 200, user_id: 100 }, { 'set-cookie': 'slnet=first' }));
         fetch.onCall(4).resolves(reply({ code: 200, user_id: 100 }, { 'set-cookie': 'slnet=renewed' }));
         fetch.onCall(5).resolves(reply({ code: 200, data: { position: {} } }));
-        const client = new StarlineOpenApiClient({ credentials, fetch, clock: () => now });
+        const onRenewed = sinon.spy();
+        const client = new StarlineOpenApiClient({ credentials, fetch, clock: () => now, onRenewed });
         try {
             await client.authenticate();
+            sinon.assert.notCalled(onRenewed);
             now = DAY;
             await client.deviceData('123');
+            sinon.assert.calledOnceWithExactly(onRenewed);
             assert.equal(new URL(fetch.getCall(4).args[0]).pathname, '/json/v2/auth.slid');
             assert.equal(JSON.parse(fetch.getCall(4).args[1].body).slid_token, 'user-token');
             assert.equal(fetch.getCall(5).args[1].headers.Cookie, 'slnet=renewed');
