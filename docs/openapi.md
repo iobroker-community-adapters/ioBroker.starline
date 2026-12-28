@@ -10,7 +10,7 @@ This first implementation reads vehicle data only. It never sends vehicle comman
 
 On the first read after 23 hours, the adapter uses the in-memory user token to renew the session. A successful renewal logs `SESSION_RENEWED`.
 
-If an established session returns `AUTH_REQUIRED` after a successful read, polling pauses. After 60 seconds the adapter tries to sign in once with the configured OpenAPI credentials. A successful login followed by a complete data read logs `SESSION_RECOVERED` and resumes normal polling. If StarLine cannot be reached during this login, the adapter repeats it with a delay that grows from 1 to 10 minutes. A manual login or instance shutdown cancels the pending attempt.
+If an established session returns `AUTH_REQUIRED` after a successful read, polling pauses. After 60 seconds the adapter tries to sign in once with the configured OpenAPI credentials. A successful login followed by a complete data read logs `SESSION_RECOVERED` and resumes normal polling. If StarLine cannot be reached during this login or the login at the start of the instance, the adapter repeats it with a delay that grows from 1 to 10 minutes. A manual login or instance shutdown cancels the pending attempt.
 
 A rejected initial login, a second authorization failure before a successful read, or an SMS or CAPTCHA challenge requires manual action. Check `openapi.info.authStatus` and use **Log in / confirm login** after checking the credentials or entering the requested code.
 

@@ -254,16 +254,17 @@ export class OpenApiRuntime {
             fetch: this.options.fetch,
             onRenewed: () => this.adapter.log.info('Open API: SESSION_RENEWED'),
         });
-        await this.authenticate();
+        // after a power failure the adapter can start before the network is available
+        await this.authenticate({}, true);
     }
 
     /**
      * Authenticates and resumes after an optional user challenge.
      *
      * @param challenge Optional SMS or CAPTCHA answer
-     * @param recovery Whether this login replaces a lost session and may be repeated without an answer from StarLine
+     * @param automatic Whether the adapter started this login itself and may repeat it without an answer from StarLine
      */
-    public async authenticate(challenge: Challenge = {}, recovery = false): Promise<string> {
+    public async authenticate(challenge: Challenge = {}, automatic = false): Promise<string> {
         if (!this.client || this.stopped || this.busy) {
             return this.status;
         }
@@ -271,7 +272,7 @@ export class OpenApiRuntime {
         this.canRecoverSession = false;
         this.adapter.clearTimeout(this.timer);
         this.timer = undefined;
-        let retryLogin = recovery;
+        let retryLogin = automatic;
         try {
             await this.setStatus('CONNECTING');
             await this.client.authenticate(challenge);
@@ -368,7 +369,7 @@ export class OpenApiRuntime {
     }
 
     /**
-     * Schedules a login that replaces a lost session.
+     * Schedules a login that replaces a lost session or repeats an unanswered login.
      *
      * @param delay Delay in milliseconds
      */
@@ -393,7 +394,7 @@ export class OpenApiRuntime {
      * Records a sanitized failure and schedules only permitted retries.
      *
      * @param error Failure from the client or state persistence
-     * @param retryLogin Whether the login of a session recovery failed and may be repeated
+     * @param retryLogin Whether an automatic login failed and may be repeated
      */
     private async failure(error: unknown, retryLogin = false): Promise<void> {
         if (this.stopped) {

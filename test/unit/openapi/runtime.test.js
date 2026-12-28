@@ -318,6 +318,40 @@ describe('independent Open API runtime', () => {
         assert.equal(runtime.status, 'CONNECTED');
         sinon.assert.calledTwice(c.authenticate);
     });
+    for (const code of ['NETWORK_ERROR', 'HTTP_ERROR']) {
+        it('repeats the login at the start on ' + code, async () => {
+            Client = class extends Client {
+                constructor(options) {
+                    super(options);
+                    this.cookie = '';
+                    this.authenticate.onFirstCall().rejects(new OpenApiError(code));
+                    this.authenticate.onSecondCall().rejects(new OpenApiError(code));
+                }
+            };
+            await start();
+            const c = instances[0];
+            assert.equal(runtime.status, code);
+            await fireRecovery();
+            assert.equal(runtime.status, code);
+            assert.equal(runtime.timer.ms, 120000);
+            sinon.assert.notCalled(adapter.log.info);
+            runtime.timer.callback();
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(runtime.status, 'CONNECTED');
+            assert.equal(runtime.timer.ms, 180000);
+            sinon.assert.calledThrice(c.authenticate);
+            sinon.assert.calledOnceWithExactly(adapter.log.info, 'Open API: SESSION_RECOVERED');
+        });
+    }
+    it('does not repeat a manual login without an answer', async () => {
+        await start();
+        const c = instances[0];
+        c.cookie = '';
+        c.authenticate.onSecondCall().rejects(new OpenApiError('NETWORK_ERROR'));
+        await runtime.authenticate({ mfaCode: '1234' });
+        assert.equal(runtime.status, 'NETWORK_ERROR');
+        assert.equal(runtime.timer, undefined);
+    });
     it('never retries a rejected initial login', async () => {
         Client = class extends Client {
             constructor(options) {
