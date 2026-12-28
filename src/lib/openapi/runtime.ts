@@ -261,8 +261,9 @@ export class OpenApiRuntime {
      * Authenticates and resumes after an optional user challenge.
      *
      * @param challenge Optional SMS or CAPTCHA answer
+     * @param recovery Whether this login replaces a lost session and may be repeated without an answer from StarLine
      */
-    public async authenticate(challenge: Challenge = {}): Promise<string> {
+    public async authenticate(challenge: Challenge = {}, recovery = false): Promise<string> {
         if (!this.client || this.stopped || this.busy) {
             return this.status;
         }
@@ -270,16 +271,18 @@ export class OpenApiRuntime {
         this.canRecoverSession = false;
         this.adapter.clearTimeout(this.timer);
         this.timer = undefined;
+        let retryLogin = recovery;
         try {
             await this.setStatus('CONNECTING');
             await this.client.authenticate(challenge);
+            retryLogin = false;
             this.challengeImage = '';
             if (!this.stopped) {
                 await this.pollData();
                 this.schedule();
             }
         } catch (error) {
-            await this.failure(error);
+            await this.failure(error, retryLogin);
         } finally {
             this.busy = false;
         }
@@ -365,11 +368,34 @@ export class OpenApiRuntime {
     }
 
     /**
+     * Schedules a login that replaces a lost session.
+     *
+     * @param delay Delay in milliseconds
+     */
+    private scheduleRecovery(delay: number): void {
+        const pending = this.adapter.setTimeout(() => {
+            // a manual login or the shutdown has replaced this timer
+            if (this.timer !== pending || this.stopped) {
+                return;
+            }
+            void this.authenticate({}, true)
+                .then(status => {
+                    if (!this.stopped && status === 'CONNECTED') {
+                        this.adapter.log.info('Open API: SESSION_RECOVERED');
+                    }
+                })
+                .catch(() => this.adapter.log.warn('Open API: AUTH_ERROR'));
+        }, delay);
+        this.timer = pending;
+    }
+
+    /**
      * Records a sanitized failure and schedules only permitted retries.
      *
      * @param error Failure from the client or state persistence
+     * @param retryLogin Whether the login of a session recovery failed and may be repeated
      */
-    private async failure(error: unknown): Promise<void> {
+    private async failure(error: unknown, retryLogin = false): Promise<void> {
         if (this.stopped) {
             return;
         }
@@ -386,26 +412,20 @@ export class OpenApiRuntime {
         }
         if (code === 'AUTH_REQUIRED' && this.canRecoverSession && this.client) {
             this.canRecoverSession = false;
-            const pending = this.adapter.setTimeout(() => {
-                if (this.timer !== pending || this.stopped || this.status !== 'AUTH_REQUIRED') {
-                    return;
-                }
-                void this.authenticate()
-                    .then(status => {
-                        if (!this.stopped && status === 'CONNECTED') {
-                            this.adapter.log.info('Open API: SESSION_RECOVERED');
-                        }
-                    })
-                    .catch(() => this.adapter.log.warn('Open API: AUTH_ERROR'));
-            }, 60_000);
-            this.timer = pending;
+            this.scheduleRecovery(60_000);
+            return;
+        }
+        // StarLine did not accept or reject this login, so it may be repeated.
+        if (retryLogin && ['NETWORK_ERROR', 'HTTP_ERROR'].includes(code)) {
+            this.scheduleRecovery(this.retryDelay);
+            this.retryDelay = Math.min(600_000, this.retryDelay * 2);
             return;
         }
         // Rejected credentials and challenges need explicit user action, not retry loops.
         if (error instanceof OpenApiError && ['QUOTA_EXHAUSTED', 'RATE_LIMITED'].includes(code)) {
             this.timer = this.adapter.setTimeout(
                 () => {
-                    void this.authenticate().catch(() => this.adapter.log.warn('Open API: AUTH_ERROR'));
+                    void this.authenticate({}, retryLogin).catch(() => this.adapter.log.warn('Open API: AUTH_ERROR'));
                 },
                 Math.max(60_000, error.retryAt - this.clock()),
             );
