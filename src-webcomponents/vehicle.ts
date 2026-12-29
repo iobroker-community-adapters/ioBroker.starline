@@ -39,7 +39,7 @@ export interface VehiclePath {
     path: string;
     /** Name as long as the state `alias` is not known */
     name: string;
-    /** Only StarLine Web accepts commands */
+    /** Only StarLine Web provides controls in this component */
     canControl: boolean;
     /** Full state IDs */
     states: Partial<Record<StateKey, string>>;

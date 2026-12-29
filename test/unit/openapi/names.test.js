@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const load = require('./load');
 const { displayName } = load('../state-names');
 const { STATES, CONTROL_ACTIONS } = load('../objects');
+const { COMMANDS } = load('command-types');
 const { mapDevice } = load('mapping');
 describe('state name migration', () => {
     it('keeps every translation dictionary complete in the compiled package', () => {
@@ -40,6 +41,9 @@ describe('state name migration', () => {
             ...Object.keys(CONTROL_ACTIONS).map(k => 'control.' + k),
             ...mapDevice({}).map(f => 'devices.123.' + f.key),
         ];
+        for (const [action, def] of Object.entries(COMMANDS)) {
+            for (const k of [action, def.supported, action + 'LastRequestedAt']) keys.push('devices.123.commands.' + k);
+        }
         for (const key of keys) {
             const name = displayName(key, key, key, key);
             assert.deepEqual(Object.keys(name).sort(), [
@@ -59,5 +63,12 @@ describe('state name migration', () => {
             assert.equal(displayName(key, name, key, key), name);
             assert.equal(displayName(key, 'Custom', key, key), 'Custom');
         }
+    });
+    it('keeps quiet actions distinct from ordinary commands and indicators', () => {
+        const text = key => displayName('devices.123.commands.' + key, undefined, key, key).de;
+        assert.equal(text('arm'), 'Scharfschalten');
+        assert.equal(text('armQuiet'), 'Lautlos scharfschalten');
+        assert.match(text('armQuietSupported'), /Lautlos scharfschalten.*unterstützt/);
+        assert.match(text('disarmQuietLastRequestedAt'), /Lautlos unscharfschalten.*Letzte Anfrage/);
     });
 });
