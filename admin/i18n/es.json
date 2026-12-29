@@ -31,5 +31,6 @@
     "Login required": "Es necesario iniciar sesión",
     "Network error": "Error de red",
     "Request quota exhausted": "Se ha agotado la cuota de solicitudes",
-    "Disabled": "Desactivado"
+    "Disabled": "Desactivado",
+    "Vehicles": "Vehículos"
 }

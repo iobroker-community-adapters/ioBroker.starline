@@ -31,5 +31,6 @@
     "Login required": "Wymagane logowanie",
     "Network error": "Błąd sieci",
     "Request quota exhausted": "Wyczerpano limit żądań",
-    "Disabled": "Wyłączono"
+    "Disabled": "Wyłączono",
+    "Vehicles": "Pojazdy"
 }

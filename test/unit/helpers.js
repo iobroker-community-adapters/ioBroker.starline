@@ -20,6 +20,7 @@ function createAdapterClass() {
         constructor(options) {
             super();
             this.options = options;
+            this.name = options.name;
             this.namespace = `${options.name}.0`;
             this.config = { login: '', password: '', interval: 60000 };
             this.log = { debug: sinon.stub(), info: sinon.stub(), warn: sinon.stub(), error: sinon.stub() };
@@ -30,6 +31,14 @@ function createAdapterClass() {
             /** Timers created with this.setTimeout */
             this.timers = [];
             this.getStateAsync = sinon.spy(async id => this.states[id] ?? null);
+            /** Only patterns with a leading `*.`; the result has full IDs like in js-controller */
+            this.getStatesAsync = sinon.spy(async pattern =>
+                Object.fromEntries(
+                    Object.entries(this.states)
+                        .filter(([id]) => id.endsWith(pattern.slice(1)))
+                        .map(([id, state]) => [`${this.namespace}.${id}`, state]),
+                ),
+            );
             this.setStateAsync = sinon.spy(async (id, state) => this._storeState(id, state));
             this.setState = sinon.spy(async (id, val, ack) => this._storeState(id, { val, ack }));
             this.getObjectAsync = sinon.spy(async id => this.objects[id] ?? null);

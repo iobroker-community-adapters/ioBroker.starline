@@ -7,6 +7,7 @@ import { stringify } from 'node:querystring';
 
 import * as utils from '@iobroker/adapter-core';
 
+import { StarlineDeviceManagement, type Vehicle, type VehicleHost } from './lib/device-management';
 import { CONTROL_ACTIONS, STATES } from './lib/objects';
 import { OpenApiRuntime } from './lib/openapi/runtime';
 import { displayName, webMetadata } from './lib/state-names';
@@ -117,7 +118,9 @@ function readField(group: unknown, field: string): unknown {
     return group && typeof group === 'object' ? (group as Record<string, unknown>)[field] : undefined;
 }
 
-class Starline extends utils.Adapter {
+class Starline extends utils.Adapter implements VehicleHost {
+    /** Answers the `dm:` messages of the device manager in admin; it registers its own message handler */
+    public readonly deviceManagement: StarlineDeviceManagement;
     /** Session cookie PHPSESSID */
     private sesId = '';
     /** Login cookie userAgentId */
@@ -127,6 +130,8 @@ class Starline extends utils.Adapter {
     private pollInterval = DEFAULT_INTERVAL;
     /** Vehicles whose control states were checked since the start */
     private readonly knownVehicles = new Set<string>();
+    /** Alias and StarLine ID of the vehicles in the last answer of StarLine Web */
+    private webVehicles: Map<string, string> | undefined;
     /** IDs of the state objects written since the start */
     private readonly knownObjects = new Set<string>();
     private openApi: OpenApiRuntime | undefined;
@@ -147,6 +152,7 @@ class Starline extends utils.Adapter {
         this.on('message', message => {
             void this.openApi?.handleMessage(message).catch(() => this.log.warn('Open API: MESSAGE_ERROR'));
         });
+        this.deviceManagement = new StarlineDeviceManagement(this);
     }
 
     /**
@@ -201,6 +207,55 @@ class Starline extends utils.Adapter {
         } catch (e) {
             this.log.warn(`Cannot check whether the password is stored encrypted: ${String(e)}`);
         }
+    }
+
+    /**
+     * Lists the vehicles of all enabled connections. A vehicle of both connections is listed once, with
+     * StarLine Web, because only that connection accepts commands.
+     */
+    public async getVehicles(): Promise<Vehicle[]> {
+        const vehicles: Vehicle[] = [];
+        if (this.config.legacyEnabled !== false) {
+            for (const [alias, deviceId] of this.webVehicles ?? (await this.getStoredWebVehicles())) {
+                vehicles.push({ deviceId, path: alias, name: alias, source: 'web', connected: this.webConnected });
+            }
+        }
+        for (const deviceId of this.openApi?.deviceIds ?? []) {
+            if (vehicles.some(vehicle => vehicle.deviceId === deviceId)) {
+                continue;
+            }
+            const path = `openapi.devices.${deviceId}`;
+            const alias = await this.getStateAsync(`${path}.alias`);
+            const name = String(alias?.val || deviceId);
+            vehicles.push({ deviceId, path, name, source: 'openApi', connected: !!this.openApi?.connected });
+        }
+        return vehicles;
+    }
+
+    /** Reads the vehicles of StarLine Web from the states, as long as StarLine has not answered since the start. */
+    private async getStoredWebVehicles(): Promise<Map<string, string>> {
+        const result = new Map<string, string>();
+        for (const [id, state] of Object.entries(await this.getStatesAsync('*.device_id'))) {
+            const [alias, key] = id.slice(this.namespace.length + 1).split('.');
+            if (key === 'device_id' && state?.val) {
+                result.set(alias, String(state.val));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Arms or disarms a vehicle with StarLine Web. Resolves with the reason when StarLine did not accept the command.
+     *
+     * @param deviceId ID of the vehicle at StarLine
+     * @param armed whether to arm or to disarm
+     */
+    public async setArmed(deviceId: string, armed: boolean): Promise<string | undefined> {
+        if (this.config.legacyEnabled === false || !this.webConnected || this.unloading) {
+            return 'NOT_CONNECTED';
+        }
+        // 1 and 0 like the VIS widget
+        return this.sendCommand(parseInt(deviceId, 10), 'arm', armed ? 1 : 0);
     }
 
     /** Reports whether all enabled connections are available. */
@@ -386,6 +441,9 @@ class Starline extends utils.Adapter {
         try {
             const result = JSON.parse(body) as DeviceListResponse;
             if (result.result) {
+                this.webVehicles = new Map(
+                    result.answer.devices.map(device => [device.alias, String(device.device_id)]),
+                );
                 for (const listed of result.answer.devices) {
                     this.log.debug(`device- ${listed.alias}`);
                     // Since 2025 the list contains no car_state, position etc. any more (#224)
@@ -597,13 +655,18 @@ class Starline extends utils.Adapter {
     }
 
     /**
-     * Sends a command to a vehicle and reads its data 10 seconds later.
+     * Sends a command to a vehicle and reads its data 10 seconds later. Resolves with the reason when StarLine
+     * did not accept the command.
      *
      * @param deviceId ID of the vehicle at StarLine
      * @param action key in CONTROL_ACTIONS
      * @param value value of the command
      */
-    private async sendCommand(deviceId: number, action: string, value: ioBroker.StateValue): Promise<void> {
+    private async sendCommand(
+        deviceId: number,
+        action: string,
+        value: ioBroker.StateValue,
+    ): Promise<string | undefined> {
         let path = `/device/${deviceId}/executeCommand`;
         let postData: string;
         switch (action) {
@@ -639,11 +702,12 @@ class Starline extends utils.Adapter {
             );
         } catch (e) {
             this.log.error(`Error: send_command - ${String(e)}`);
-            return;
+            return String(e);
         }
         this.log.debug(`send_command - response from the server statusCode: ${res.statusCode}`);
         const sent = `It sent command: Device number - ${deviceId} * Command - ${action} * Value - ${String(value)}`;
         let result: CommandResponse | null = null;
+        let error: string | undefined;
         try {
             result = res.body.trim() ? (JSON.parse(res.body) as CommandResponse) : null;
         } catch {
@@ -652,19 +716,23 @@ class Starline extends utils.Adapter {
         if (result?.state) {
             this.log.info(sent);
         } else if (result?.desc?.action?.[0]) {
-            this.log.info(`Error sending command - ${result.desc.action[0]}`);
+            error = result.desc.action[0];
+            this.log.info(`Error sending command - ${error}`);
         } else if (result?.message) {
-            this.log.warn(`Error sending command - ${result.message} (status ${res.statusCode})`);
+            error = `${result.message} (status ${res.statusCode})`;
+            this.log.warn(`Error sending command - ${error}`);
         } else if (res.statusCode >= 200 && res.statusCode < 300 && !res.body.trim()) {
             // 202 Accepted, 204 No Content: StarLine took the command (#115)
             this.log.info(sent);
         } else {
-            this.log.error(`Send command. Unexpected answer (status ${res.statusCode}): ${JSON.stringify(res.body)}`);
+            error = `Unexpected answer (status ${res.statusCode})`;
+            this.log.error(`Send command. ${error}: ${JSON.stringify(res.body)}`);
         }
         this.setTimeout(() => {
             this.clearTimeout(this.reloadTimer);
             void this.getData();
         }, REFRESH_AFTER_COMMAND);
+        return error;
     }
 
     /**

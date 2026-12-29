@@ -68,6 +68,22 @@ export function displayName(
     return result;
 }
 
+/**
+ * Reads a text of the dictionaries in all languages.
+ *
+ * @param key Key in the dictionaries
+ * @param value Replacement for `%s`
+ */
+export function translate(key: string, value = ''): ioBroker.Translated {
+    const result: ioBroker.Translated = { en: '' };
+    for (const [language, labels] of Object.entries(translations)) {
+        const dictionary: Record<string, string> = labels;
+        // a function, because `$&` in a string would be a pattern
+        result[language as ioBroker.Languages] = dictionary[key].replace('%s', () => value);
+    }
+    return result;
+}
+
 const webUnits: Record<string, string> = {
     'position.s': 'km/h',
     'position.dir': '°',

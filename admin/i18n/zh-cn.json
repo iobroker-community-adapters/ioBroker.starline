@@ -31,5 +31,6 @@
     "Login required": "需要登录",
     "Network error": "网络错误",
     "Request quota exhausted": "请求配额已用尽",
-    "Disabled": "已停用"
+    "Disabled": "已停用",
+    "Vehicles": "车辆"
 }

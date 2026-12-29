@@ -87,6 +87,16 @@ export class OpenApiRuntime {
         );
     }
 
+    /** Whether the connection works. */
+    public get connected(): boolean {
+        return this.status === 'CONNECTED';
+    }
+
+    /** IDs of the vehicles this connection has read since the start. */
+    public get deviceIds(): string[] {
+        return this.devices.map(device => String(device.device_id));
+    }
+
     /**
      * Defines and acknowledges a state in the OpenAPI namespace.
      *

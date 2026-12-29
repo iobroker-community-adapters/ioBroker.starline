@@ -26,6 +26,14 @@ The adapter makes it possible to receive vehicle status data via the StarLine te
    - Request vehicle coordinates
    - Disable shock and tilt sensors
 
+## Vehicles in admin
+
+The tab **Vehicles** in the instance settings shows a card for every vehicle with live values. The instance must be running.
+
+- The status line shows whether the vehicle is armed, disarmed or unknown, whether a door, the trunk or the hood is open, and an alarm.
+- **Arm** and **Disarm** ask for a confirmation and then send the command with StarLine Web. A message tells whether StarLine accepted it. The card shows the new status only when the vehicle reports it.
+- Vehicles that are only available with the OpenAPI connection are read only.
+
 ## Optional OpenAPI connection
 
 The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It is disabled by default and requires your own developer application. See [setup, states and request accounting](docs/openapi.md).
@@ -47,6 +55,8 @@ Vehicle states keep their IDs. The adapter translates recognized default names a
 - (tglynx) Add an optional read-only StarLine OpenAPI connection with separate credentials and vehicle states.
 - (GermanBluefox) Fixed: the updates no longer stop when StarLine does not answer or the connection breaks
 - (GermanBluefox) Repeat the OpenAPI login at the start and after session loss when StarLine cannot be reached
+- (GermanBluefox) Added: the tab "Vehicles" in the instance settings shows the live status of the vehicles; with StarLine Web they can be armed and disarmed after a confirmation
+- (GermanBluefox) Adapter requires admin >= 8.1.0 now
 
 ### 2.0.0 (2026-12-17)
 - (GermanBluefox) Fixed: vehicle data is read again after the change of the StarLine API (#224)

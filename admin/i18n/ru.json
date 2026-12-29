@@ -31,5 +31,6 @@
     "Login required": "Требуется вход",
     "Network error": "Ошибка сети",
     "Request quota exhausted": "Лимит запросов исчерпан",
-    "Disabled": "Отключено"
+    "Disabled": "Отключено",
+    "Vehicles": "Автомобили"
 }
