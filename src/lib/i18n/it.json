@@ -146,5 +146,11 @@
     "typename": "Modello",
     "update_position": "Aggiorna posizione",
     "valet": "Modalità servizio",
+    "wc.cancel": "Annulla",
+    "wc.chooseVehicle": "Scegli un veicolo nelle impostazioni",
+    "wc.noAnswer": "Nessuna risposta dall'adattatore. Non si sa se il comando sia stato inviato.",
+    "wc.notRunning": "L'adattatore non è in esecuzione",
+    "wc.offline": "Veicolo offline",
+    "wc.sending": "Invio del comando…",
     "webasto": "Riscaldatore attivo"
 }

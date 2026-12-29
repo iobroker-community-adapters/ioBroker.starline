@@ -1,0 +1,12 @@
+// Type checking of the web component, browser code. It is bundled by build.mjs
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "types": ["@iobroker/types"]
+    },
+    "include": ["./*.ts"],
+    "exclude": []
+}

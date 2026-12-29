@@ -146,5 +146,11 @@
     "typename": "Modelo",
     "update_position": "Actualizar posición",
     "valet": "Modo de servicio",
+    "wc.cancel": "Cancelar",
+    "wc.chooseVehicle": "Elige un vehículo en los ajustes",
+    "wc.noAnswer": "El adaptador no responde. No se sabe si se ha enviado el comando.",
+    "wc.notRunning": "El adaptador no está en ejecución",
+    "wc.offline": "Vehículo sin conexión",
+    "wc.sending": "Enviando el comando…",
     "webasto": "Calefacción auxiliar activa"
 }

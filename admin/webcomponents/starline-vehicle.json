@@ -1,0 +1,249 @@
+{
+    "$schema": "https://raw.githubusercontent.com/ioBroker/web-components/main/schemas/manifest.json",
+    "manifestVersion": 1,
+    "tag": "iob-starline-vehicle",
+    "name": {
+        "en": "StarLine vehicle",
+        "de": "StarLine-Fahrzeug",
+        "ru": "Автомобиль StarLine",
+        "pt": "Veículo StarLine",
+        "nl": "StarLine-voertuig",
+        "fr": "Véhicule StarLine",
+        "it": "Veicolo StarLine",
+        "es": "Vehículo StarLine",
+        "pl": "Pojazd StarLine",
+        "uk": "Автомобіль StarLine",
+        "zh-cn": "StarLine 车辆"
+    },
+    "description": {
+        "en": "Status of a vehicle with your own picture; arms and disarms it after a confirmation",
+        "de": "Zustand eines Fahrzeugs mit eigenem Bild; schaltet es nach Rückfrage scharf und unscharf",
+        "ru": "Состояние автомобиля с вашей картинкой; ставит на охрану и снимает с охраны после подтверждения",
+        "pt": "Estado de um veículo com a sua própria imagem; ativa e desativa o alarme após confirmação",
+        "nl": "Status van een voertuig met je eigen afbeelding; schakelt het alarm in en uit na bevestiging",
+        "fr": "État d'un véhicule avec votre propre image ; active et désactive l'alarme après confirmation",
+        "it": "Stato di un veicolo con un'immagine personale; inserisce e disinserisce l'allarme dopo una conferma",
+        "es": "Estado de un vehículo con tu propia imagen; activa y desactiva la alarma tras una confirmación",
+        "pl": "Stan pojazdu z własnym zdjęciem; uzbraja i rozbraja go po potwierdzeniu",
+        "uk": "Стан автомобіля з вашим зображенням; ставить на охорону та знімає з охорони після підтвердження",
+        "zh-cn": "显示车辆状态和自定义图片；确认后可设防和撤防"
+    },
+    "icon": "../logo-96x96.png",
+    "module": "starline-vehicle.js",
+    "size": {
+        "width": 340,
+        "height": 320
+    },
+    "settings": {
+        "type": "panel",
+        "items": {
+            "instance": {
+                "type": "instance",
+                "adapter": "starline",
+                "label": {
+                    "en": "Instance",
+                    "de": "Instanz",
+                    "ru": "Экземпляр",
+                    "pt": "Instância",
+                    "nl": "Instantie",
+                    "fr": "Instance",
+                    "it": "Istanza",
+                    "es": "Instancia",
+                    "pl": "Instancja",
+                    "uk": "Екземпляр",
+                    "zh-cn": "实例"
+                },
+                "default": "starline.0"
+            },
+            "vehicle": {
+                "type": "selectSendTo",
+                "label": {
+                    "en": "Vehicle",
+                    "de": "Fahrzeug",
+                    "ru": "Автомобиль",
+                    "pt": "Veículo",
+                    "nl": "Voertuig",
+                    "fr": "Véhicule",
+                    "it": "Veicolo",
+                    "es": "Vehículo",
+                    "pl": "Pojazd",
+                    "uk": "Автомобіль",
+                    "zh-cn": "车辆"
+                },
+                "help": {
+                    "en": "The instance must be running",
+                    "de": "Die Instanz muss laufen",
+                    "ru": "Экземпляр должен быть запущен",
+                    "pt": "A instância deve estar em execução",
+                    "nl": "De instantie moet actief zijn",
+                    "fr": "L'instance doit être démarrée",
+                    "it": "L'istanza deve essere in esecuzione",
+                    "es": "La instancia debe estar en ejecución",
+                    "pl": "Instancja musi być uruchomiona",
+                    "uk": "Екземпляр має бути запущений",
+                    "zh-cn": "实例必须正在运行"
+                },
+                "command": "getVehicles",
+                "data": {},
+                "instance": "${data.instance}"
+            },
+            "title": {
+                "type": "text",
+                "label": {
+                    "en": "Displayed name",
+                    "de": "Angezeigter Name",
+                    "ru": "Отображаемое имя",
+                    "pt": "Nome apresentado",
+                    "nl": "Weergegeven naam",
+                    "fr": "Nom affiché",
+                    "it": "Nome visualizzato",
+                    "es": "Nombre mostrado",
+                    "pl": "Wyświetlana nazwa",
+                    "uk": "Ім'я для показу",
+                    "zh-cn": "显示名称"
+                },
+                "help": {
+                    "en": "Empty: name of the vehicle at StarLine",
+                    "de": "Leer: Name des Fahrzeugs bei StarLine",
+                    "ru": "Пусто: имя автомобиля в StarLine",
+                    "pt": "Vazio: nome do veículo no StarLine",
+                    "nl": "Leeg: naam van het voertuig bij StarLine",
+                    "fr": "Vide : nom du véhicule chez StarLine",
+                    "it": "Vuoto: nome del veicolo in StarLine",
+                    "es": "Vacío: nombre del vehículo en StarLine",
+                    "pl": "Puste: nazwa pojazdu w StarLine",
+                    "uk": "Порожньо: ім'я автомобіля у StarLine",
+                    "zh-cn": "留空：使用 StarLine 中的车辆名称"
+                }
+            },
+            "image": {
+                "type": "file",
+                "label": {
+                    "en": "Picture",
+                    "de": "Bild",
+                    "ru": "Картинка",
+                    "pt": "Imagem",
+                    "nl": "Afbeelding",
+                    "fr": "Image",
+                    "it": "Immagine",
+                    "es": "Imagen",
+                    "pl": "Zdjęcie",
+                    "uk": "Зображення",
+                    "zh-cn": "图片"
+                },
+                "help": {
+                    "en": "Upload or choose a picture of the vehicle; empty: a drawing",
+                    "de": "Bild des Fahrzeugs hochladen oder auswählen; leer: eine Zeichnung",
+                    "ru": "Загрузите или выберите картинку автомобиля; пусто: рисунок",
+                    "pt": "Carregue ou escolha uma imagem do veículo; vazio: um desenho",
+                    "nl": "Upload of kies een afbeelding van het voertuig; leeg: een tekening",
+                    "fr": "Téléversez ou choisissez une image du véhicule ; vide : un dessin",
+                    "it": "Carica o scegli un'immagine del veicolo; vuoto: un disegno",
+                    "es": "Sube o elige una imagen del vehículo; vacío: un dibujo",
+                    "pl": "Prześlij lub wybierz zdjęcie pojazdu; puste: rysunek",
+                    "uk": "Завантажте або виберіть зображення автомобіля; порожньо: малюнок",
+                    "zh-cn": "上传或选择车辆图片；留空：显示示意图"
+                },
+                "filterFiles": [
+                    "png",
+                    "jpg",
+                    "jpeg",
+                    "webp",
+                    "svg",
+                    "gif",
+                    "avif"
+                ],
+                "allowUpload": true,
+                "allowCreateFolder": true,
+                "allowView": true,
+                "showToolbar": true
+            },
+            "imageFit": {
+                "type": "select",
+                "label": {
+                    "en": "Fit of the picture",
+                    "de": "Anpassung des Bildes",
+                    "ru": "Размещение картинки",
+                    "pt": "Ajuste da imagem",
+                    "nl": "Aanpassing van de afbeelding",
+                    "fr": "Ajustement de l'image",
+                    "it": "Adattamento dell'immagine",
+                    "es": "Ajuste de la imagen",
+                    "pl": "Dopasowanie zdjęcia",
+                    "uk": "Розміщення зображення",
+                    "zh-cn": "图片适配方式"
+                },
+                "options": [
+                    {
+                        "value": "contain",
+                        "label": {
+                            "en": "Whole picture",
+                            "de": "Ganzes Bild",
+                            "ru": "Картинка целиком",
+                            "pt": "Imagem completa",
+                            "nl": "Hele afbeelding",
+                            "fr": "Image entière",
+                            "it": "Immagine intera",
+                            "es": "Imagen completa",
+                            "pl": "Całe zdjęcie",
+                            "uk": "Зображення повністю",
+                            "zh-cn": "完整显示"
+                        }
+                    },
+                    {
+                        "value": "cover",
+                        "label": {
+                            "en": "Fill the area",
+                            "de": "Fläche füllen",
+                            "ru": "Заполнить область",
+                            "pt": "Preencher a área",
+                            "nl": "Vlak vullen",
+                            "fr": "Remplir la zone",
+                            "it": "Riempi l'area",
+                            "es": "Rellenar el área",
+                            "pl": "Wypełnij obszar",
+                            "uk": "Заповнити область",
+                            "zh-cn": "填满区域"
+                        }
+                    }
+                ],
+                "default": "contain",
+                "hidden": "!data.image"
+            },
+            "showValues": {
+                "type": "checkbox",
+                "label": {
+                    "en": "Show battery and temperatures",
+                    "de": "Batterie und Temperaturen anzeigen",
+                    "ru": "Показывать аккумулятор и температуры",
+                    "pt": "Mostrar bateria e temperaturas",
+                    "nl": "Accu en temperaturen tonen",
+                    "fr": "Afficher la batterie et les températures",
+                    "it": "Mostra batteria e temperature",
+                    "es": "Mostrar batería y temperaturas",
+                    "pl": "Pokaż akumulator i temperatury",
+                    "uk": "Показувати акумулятор і температури",
+                    "zh-cn": "显示电池和温度"
+                },
+                "default": true
+            },
+            "showControls": {
+                "type": "checkbox",
+                "label": {
+                    "en": "Buttons to arm and disarm",
+                    "de": "Tasten zum Scharf- und Unscharfschalten",
+                    "ru": "Кнопки постановки и снятия с охраны",
+                    "pt": "Botões para ativar e desativar o alarme",
+                    "nl": "Knoppen om in en uit te schakelen",
+                    "fr": "Boutons pour activer et désactiver l'alarme",
+                    "it": "Pulsanti per inserire e disinserire l'allarme",
+                    "es": "Botones para activar y desactivar la alarma",
+                    "pl": "Przyciski uzbrajania i rozbrajania",
+                    "uk": "Кнопки постановки та зняття з охорони",
+                    "zh-cn": "设防和撤防按钮"
+                },
+                "default": true
+            }
+        }
+    }
+}

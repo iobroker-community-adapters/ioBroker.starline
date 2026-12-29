@@ -34,6 +34,12 @@ The tab **Vehicles** in the instance settings shows a card for every vehicle wit
 - **Arm** and **Disarm** ask for a confirmation and then send the command with StarLine Web. A message tells whether StarLine accepted it. The card shows the new status only when the vehicle reports it.
 - Vehicles that are only available with the OpenAPI connection are read only.
 
+## Web component
+
+The adapter brings the web component **StarLine vehicle** (`iob-starline-vehicle`) for the hosts of [web components](https://github.com/ioBroker/web-components), e.g. vis-2 and devices. It shows a vehicle with your own picture, its status and values. With StarLine Web it has buttons to arm and disarm the vehicle; both ask for a confirmation.
+
+Choose the instance and the vehicle in the settings of the widget. The field **Picture** opens the file dialog of ioBroker, where you can upload a picture, e.g. into `0_userdata.0`. A host that has no file dialog for web components shows a text field: upload the picture in the tab "Files" of admin and enter its path, e.g. `0_userdata.0/car.png`. The URL of a picture works too.
+
 ## Optional OpenAPI connection
 
 The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It is disabled by default and requires your own developer application. See [setup, states and request accounting](docs/openapi.md).
@@ -56,6 +62,7 @@ Vehicle states keep their IDs. The adapter translates recognized default names a
 - (GermanBluefox) Fixed: the updates no longer stop when StarLine does not answer or the connection breaks
 - (GermanBluefox) Repeat the OpenAPI login at the start and after session loss when StarLine cannot be reached
 - (GermanBluefox) Added: the tab "Vehicles" in the instance settings shows the live status of the vehicles; with StarLine Web they can be armed and disarmed after a confirmation
+- (GermanBluefox) Added: web component "StarLine vehicle" for vis-2, devices and other hosts, with your own picture of the vehicle and buttons to arm and disarm after a confirmation
 - (GermanBluefox) Adapter requires admin >= 8.1.0 now
 
 ### 2.0.0 (2026-12-17)

@@ -146,5 +146,11 @@
     "typename": "Model",
     "update_position": "Update position",
     "valet": "Service mode",
+    "wc.cancel": "Cancel",
+    "wc.chooseVehicle": "Choose a vehicle in the settings",
+    "wc.noAnswer": "No answer from the adapter. It is unknown whether the command was sent.",
+    "wc.notRunning": "The adapter is not running",
+    "wc.offline": "Vehicle offline",
+    "wc.sending": "Sending the command…",
     "webasto": "Auxiliary heater active"
 }

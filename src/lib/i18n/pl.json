@@ -146,5 +146,11 @@
     "typename": "Model",
     "update_position": "Odśwież pozycję",
     "valet": "Tryb serwisowy",
+    "wc.cancel": "Anuluj",
+    "wc.chooseVehicle": "Wybierz pojazd w ustawieniach",
+    "wc.noAnswer": "Brak odpowiedzi adaptera. Nie wiadomo, czy polecenie zostało wysłane.",
+    "wc.notRunning": "Adapter nie działa",
+    "wc.offline": "Pojazd offline",
+    "wc.sending": "Wysyłanie polecenia…",
     "webasto": "Ogrzewanie postojowe aktywne"
 }

@@ -146,5 +146,11 @@
     "typename": "Model",
     "update_position": "Positie bijwerken",
     "valet": "Servicemodus",
+    "wc.cancel": "Annuleren",
+    "wc.chooseVehicle": "Kies een voertuig in de instellingen",
+    "wc.noAnswer": "Geen antwoord van de adapter. Het is onbekend of de opdracht is verzonden.",
+    "wc.notRunning": "De adapter is niet actief",
+    "wc.offline": "Voertuig offline",
+    "wc.sending": "Opdracht wordt verzonden…",
     "webasto": "Standkachel actief"
 }

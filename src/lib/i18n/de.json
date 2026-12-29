@@ -146,5 +146,11 @@
     "typename": "Modell",
     "update_position": "Position aktualisieren",
     "valet": "Servicemodus",
+    "wc.cancel": "Abbrechen",
+    "wc.chooseVehicle": "Bitte in den Einstellungen ein Fahrzeug auswählen",
+    "wc.noAnswer": "Keine Antwort vom Adapter. Ob der Befehl gesendet wurde, ist unbekannt.",
+    "wc.notRunning": "Der Adapter läuft nicht",
+    "wc.offline": "Fahrzeug offline",
+    "wc.sending": "Befehl wird gesendet…",
     "webasto": "Standheizung aktiv"
 }

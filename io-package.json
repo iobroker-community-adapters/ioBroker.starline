@@ -126,6 +126,30 @@
       "custom": true,
       "deviceManager": true
     },
+    "webComponents": [
+      {
+        "manifest": "webcomponents/starline-vehicle.json",
+        "tag": "iob-starline-vehicle",
+        "name": {
+          "en": "StarLine vehicle",
+          "de": "StarLine-Fahrzeug",
+          "ru": "Автомобиль StarLine",
+          "pt": "Veículo StarLine",
+          "nl": "StarLine-voertuig",
+          "fr": "Véhicule StarLine",
+          "it": "Veicolo StarLine",
+          "es": "Vehículo StarLine",
+          "pl": "Pojazd StarLine",
+          "uk": "Автомобіль StarLine",
+          "zh-cn": "StarLine 车辆"
+        },
+        "icon": "../logo-96x96.png",
+        "size": {
+          "width": 340,
+          "height": 320
+        }
+      }
+    ],
     "nogit": true,
     "extIcon": "https://raw.githubusercontent.com/instalator/ioBroker.starline/master/admin/logo-192x192.png",
     "keywords": [

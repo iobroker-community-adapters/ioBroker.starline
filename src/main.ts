@@ -151,6 +151,7 @@ class Starline extends utils.Adapter implements VehicleHost {
         this.on('unload', this.onUnload.bind(this));
         this.on('message', message => {
             void this.openApi?.handleMessage(message).catch(() => this.log.warn('Open API: MESSAGE_ERROR'));
+            void this.onWebComponentMessage(message);
         });
         this.deviceManagement = new StarlineDeviceManagement(this);
     }
@@ -256,6 +257,41 @@ class Starline extends utils.Adapter implements VehicleHost {
         }
         // 1 and 0 like the VIS widget
         return this.sendCommand(parseInt(deviceId, 10), 'arm', armed ? 1 : 0);
+    }
+
+    /**
+     * Answers the web component `iob-starline-vehicle`: `getVehicles` for its settings, `setArmed` for its buttons.
+     *
+     * @param message message with `{ vehicle, armed }` for `setArmed`; `vehicle` is the `path` of a vehicle
+     */
+    private async onWebComponentMessage(message: ioBroker.Message): Promise<void> {
+        if (message.command !== 'getVehicles' && message.command !== 'setArmed') {
+            return;
+        }
+        let answer: unknown;
+        try {
+            const vehicles = await this.getVehicles();
+            if (message.command === 'getVehicles') {
+                answer = vehicles.map(({ path, name, source }) => ({
+                    value: `${this.namespace}.${path}`,
+                    label: source === 'web' ? name : `${name} (Open API)`,
+                }));
+            } else {
+                const { vehicle: path, armed } = (message.message ?? {}) as { vehicle?: unknown; armed?: unknown };
+                const vehicle = vehicles.find(item => item.source === 'web' && item.path === path);
+                if (!vehicle || typeof armed !== 'boolean') {
+                    answer = { error: 'INVALID_REQUEST' };
+                } else {
+                    const error = await this.setArmed(vehicle.deviceId, armed);
+                    answer = error ? { error } : { result: true };
+                }
+            }
+        } catch (e) {
+            answer = { error: String(e) };
+        }
+        if (message.callback) {
+            this.sendTo(message.from, message.command, answer, message.callback);
+        }
     }
 
     /** Reports whether all enabled connections are available. */

@@ -146,5 +146,11 @@
     "typename": "型号",
     "update_position": "更新位置",
     "valet": "服务模式",
+    "wc.cancel": "取消",
+    "wc.chooseVehicle": "请在设置中选择车辆",
+    "wc.noAnswer": "适配器没有响应，无法确定命令是否已发送。",
+    "wc.notRunning": "适配器未运行",
+    "wc.offline": "车辆离线",
+    "wc.sending": "正在发送命令…",
     "webasto": "驻车加热已开启"
 }

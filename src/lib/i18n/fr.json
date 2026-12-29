@@ -146,5 +146,11 @@
     "typename": "Modèle",
     "update_position": "Actualiser la position",
     "valet": "Mode service",
+    "wc.cancel": "Annuler",
+    "wc.chooseVehicle": "Choisissez un véhicule dans les paramètres",
+    "wc.noAnswer": "Aucune réponse de l'adaptateur. On ne sait pas si la commande a été envoyée.",
+    "wc.notRunning": "L'adaptateur n'est pas démarré",
+    "wc.offline": "Véhicule hors ligne",
+    "wc.sending": "Envoi de la commande…",
     "webasto": "Chauffage auxiliaire actif"
 }
