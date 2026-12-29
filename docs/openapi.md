@@ -4,7 +4,7 @@ StarLine Web remains enabled by default, with its existing credentials, state pa
 
 Save the settings and restart the instance. If StarLine requests an SMS code or CAPTCHA, enter it in the **Official Open API** tab and select **Log in / confirm login**. The adapter does not store these codes. StarLine Web can continue to operate during an OpenAPI failure.
 
-This first implementation reads vehicle data only. It never sends vehicle commands, including a request for the vehicle to report a new position. `openapi.refresh` reads the provider's latest stored data. Vehicle controls are outside the scope of this change.
+OpenAPI is read-only by default. `openapi.refresh` reads stored data from StarLine. Use the separate [OpenAPI commands](openapi-commands.md) tab to allow specific requests, including a new GPS fix.
 
 ## Session renewal and recovery
 
@@ -18,8 +18,8 @@ A rejected initial login, a second authorization failure before a successful rea
 
 - `openapi.info.connection`, `authStatus`, `lastError`, `deviceCount` and `lastUpdate` describe this connection. `info.connection` is true when at least one connection is enabled and all enabled connections are connected.
 - `openapi.devices.<device_id>.*` uses stable numeric provider IDs, independently of Web aliases. It maps documented identity, position, telemetry, alarm and state fields from the v3 device-data response. Unsupported or absent values are `null` with quality `0x02`, rather than a false or zero measurement. Timestamps are milliseconds; position is longitude `x`, latitude `y`.
-- `balance.entries` keeps available SIM balance values, currencies and timestamps together as JSON. An empty array is a valid provider response; no balance enquiry is sent to the vehicle.
-- `openapi.refresh` is the only writable state; all vehicle data states are read-only. Arbitrary state writes cannot send commands.
+- `balance.entries` keeps available SIM balance values, currencies and timestamps together as JSON. An empty array is valid. Polling does not trigger a balance enquiry.
+- `openapi.refresh` and explicitly enabled, supported command buttons are writable. Vehicle data states remain read-only. Arbitrary state writes cannot send commands.
 - A conflicting existing Web alias named `openapi` prevents this connection from creating or changing that state tree (`NAMESPACE_COLLISION`).
 
 Polling defaults to 180 seconds and is slowed automatically for the device count and configured local request budget. Inventories are rediscovered every six hours, including older and shared devices via the documented `user_info` inventory. There is no push receiver in this PR.

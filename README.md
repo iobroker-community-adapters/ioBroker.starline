@@ -32,7 +32,7 @@ The tab **Vehicles** in the instance settings shows a card for every vehicle wit
 
 - The status line shows whether the vehicle is armed, disarmed or unknown, whether a door, the trunk or the hood is open, and an alarm.
 - **Arm** and **Disarm** ask for a confirmation and then send the command with StarLine Web. A message tells whether StarLine accepted it. The card shows the new status only when the vehicle reports it.
-- Vehicles that are only available with the OpenAPI connection are read only.
+- OpenAPI-only vehicles are read-only on these cards and in the web component. Use the [OpenAPI command states](docs/openapi-commands.md) for supported actions.
 
 ## Web component
 
@@ -42,7 +42,7 @@ Choose the instance and the vehicle in the settings of the widget. The field **P
 
 ## Optional OpenAPI connection
 
-The separate OpenAPI tab adds read-only vehicle data alongside StarLine Web. It is disabled by default and requires your own developer application. See [setup, states and request accounting](docs/openapi.md).
+The optional OpenAPI connection reads vehicle data alongside StarLine Web. All [OpenAPI commands](docs/openapi-commands.md) are disabled by default. See [setup, states and request accounting](docs/openapi.md) for developer application requirements.
 
 ## State names on upgrade
 
@@ -56,6 +56,7 @@ Vehicle states keep their IDs. The adapter translates recognized default names a
 -->
 ### **WORK IN PROGRESS**
 - (tglynx) Fix seven StarLine Web state types for device ID, GPS coordinates, service values and account flags.
+- (tglynx) Add opt-in OpenAPI vehicle commands with device support checks and execution status.
 
 ### 2.1.0 (2026-12-29)
 - (tglynx) Retry OpenAPI login once after session loss and log successful renewal or recovery.
