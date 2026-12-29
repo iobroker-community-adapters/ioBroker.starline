@@ -7,7 +7,8 @@
  */
 import { DIALOG_CLOSE_EVENT, type WebComponentSettings } from '@iobroker/web-components';
 import { defineWebComponent, getThemeCssVariables, IobWebComponent } from '@iobroker/web-components/element';
-import { CAR, DIALOG_STYLES, LOCKED, STYLES, UNLOCKED } from './styles';
+import { CAR } from './car';
+import { DIALOG_STYLES, LOCKED, STYLES, UNLOCKED } from './styles';
 import { getImageUrls, getVehicle, isOffline, type StateKey, toFlag, type VehiclePath } from './vehicle';
 
 /** Texts of src/lib/i18n by language, filled in by build.mjs */
