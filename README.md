@@ -54,6 +54,9 @@ Vehicle states keep their IDs. The adapter translates recognized default names a
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (tglynx) Fix seven StarLine Web state types for device ID, GPS coordinates, service values and account flags.
+
 ### 2.1.0 (2026-12-29)
 - (tglynx) Retry OpenAPI login once after session loss and log successful renewal or recovery.
 - (GermanBluefox) Adapter requires node.js >= 22.22.2 now

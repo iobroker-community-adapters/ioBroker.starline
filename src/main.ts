@@ -109,6 +109,34 @@ function toStateValue(value: unknown): ioBroker.StateValue | undefined {
 }
 
 /**
+ * StarLine can send numbers as strings. Empty fields must not become zero.
+ *
+ * @param value Web field
+ */
+function webNumber(value: unknown): number | null | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+    return typeof number === 'number' && Number.isFinite(number) ? number : null;
+}
+
+/**
+ * Decodes Web flags without treating the string '0' as true.
+ *
+ * @param value Web field
+ */
+function webFlag(value: unknown): boolean | null | undefined {
+    if (value === true || value === 1 || value === '1' || value === 'true') {
+        return true;
+    }
+    if (value === false || value === 0 || value === '0' || value === 'false') {
+        return false;
+    }
+    return value === undefined ? undefined : null;
+}
+
+/**
  * Reads a field of a group like `car_state`; `undefined` when the group is missing.
  *
  * @param group group of the device data
@@ -566,10 +594,26 @@ class Starline extends utils.Adapter implements VehicleHost {
                 return skey;
             case 'balance':
                 return device.balance ? device.balance.active?.value : device.balance;
+            case 'device_id': {
+                // Web commands use this ID. Do not reinterpret a hex or exponential string as a different ID.
+                const id = device.device_id;
+                if (typeof id === 'string' && !/^\d+$/.test(id)) {
+                    return null;
+                }
+                const value = webNumber(id);
+                return value === undefined || Number.isSafeInteger(value) ? value : null;
+            }
+            case 'shared_for_me':
+            case 'showInsuranceEvents':
+                return webFlag(device[key]);
+            case 'services.control':
+                return webNumber(readField(device.services, 'control'));
+            case 'services.settings':
+                return webNumber(readField(device.services, 'settings'));
             case 'position.longitude':
-                return readField(device.position, 'x');
+                return webNumber(readField(device.position, 'x'));
             case 'position.latitude':
-                return readField(device.position, 'y');
+                return webNumber(readField(device.position, 'y'));
         }
         const [group, field] = key.split('.');
         if (field === undefined) {

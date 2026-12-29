@@ -122,6 +122,78 @@ describe('adapter with a simulated StarLine server', () => {
         assert.equal(poll.ms, 30000);
     });
 
+    it('updates the seven Web state types in place and preserves custom names and history', async () => {
+        const device = { ...fullDevice(), showInsuranceEvents: 1, services: { control: 1, settings: 0 } };
+        const server = starlineServer({ result: 1, answer: { devices: [device] } });
+        const adapter = loadAdapter({ https: server }).createAdapter();
+        adapter.config = { login: 'user', password: 'secret' };
+        const expected = {
+            device_id: 12345,
+            shared_for_me: false,
+            showInsuranceEvents: true,
+            'position.longitude': 44,
+            'position.latitude': 56.3,
+            'services.control': 1,
+            'services.settings': 0,
+        };
+        const custom = { 'history.0': { enabled: true } };
+        for (const key of Object.keys(expected)) {
+            adapter.objects['car.' + key] = { type: 'state', common: { type: 'string', name: 'My ' + key, custom } };
+        }
+        await adapter.trigger('ready');
+        await settle();
+        for (const [key, value] of Object.entries(expected)) {
+            const id = 'car.' + key;
+            const common = adapter.objects[id].common;
+            assert.equal(common.type, typeof value, id);
+            assert.equal(common.name, 'My ' + key);
+            assert.deepEqual(common.custom, custom);
+            assert.deepEqual(adapter.states[id], { val: value, ack: true }, id);
+        }
+    });
+
+    it('reads numeric strings and encoded flags without losing zero or false', async () => {
+        const device = {
+            ...fullDevice(),
+            device_id: '12345',
+            shared_for_me: '1',
+            showInsuranceEvents: '0',
+            position: { x: '0', y: '-12.5' },
+            services: { control: '1', settings: '0' },
+        };
+        const adapter = await start(starlineServer({ result: 1, answer: { devices: [device] } }));
+        assert.equal(adapter.states['car.device_id'].val, 12345);
+        assert.equal(adapter.states['car.shared_for_me'].val, true);
+        assert.equal(adapter.states['car.showInsuranceEvents'].val, false);
+        assert.equal(adapter.states['car.position.longitude'].val, 0);
+        assert.equal(adapter.states['car.position.latitude'].val, -12.5);
+        assert.equal(adapter.states['car.services.control'].val, 1);
+        assert.equal(adapter.states['car.services.settings'].val, 0);
+    });
+
+    it('does not turn blank or invalid Web data into measurements', async () => {
+        const device = {
+            ...fullDevice(),
+            device_id: '1e3',
+            shared_for_me: 'unknown',
+            showInsuranceEvents: 2,
+            position: { x: '  ', y: 'Infinity' },
+            services: { control: null, settings: {} },
+        };
+        const adapter = await start(starlineServer({ result: 1, answer: { devices: [device] } }));
+        for (const key of [
+            'device_id',
+            'shared_for_me',
+            'showInsuranceEvents',
+            'position.longitude',
+            'position.latitude',
+            'services.control',
+            'services.settings',
+        ]) {
+            assert.equal(adapter.states['car.' + key].val, null, key);
+        }
+    });
+
     it('logs in again after 10 minutes when the answer cannot be parsed', async () => {
         const server = starlineServer({}, { 'GET /device?': { body: '<html>maintenance</html>' } });
         const adapter = await start(server);

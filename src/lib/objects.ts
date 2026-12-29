@@ -69,7 +69,7 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
         read: true,
         write: false,
     },
-    device_id: { name: 'Идентификатор устройства в SLNet', role: 'state', type: 'string', read: true, write: false },
+    device_id: { name: 'Идентификатор устройства в SLNet', role: 'state', type: 'number', read: true, write: false },
     fw_version: { name: 'Версия ПО устройства', role: 'state', type: 'string', read: true, write: false },
     imei: { name: 'IMEI GSM-модуля устройства', role: 'state', type: 'string', read: true, write: false },
     mayak_temp: { name: 'Температура маяка', role: 'state', type: 'number', read: true, write: false },
@@ -94,8 +94,8 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
         write: false,
     },
     longParking: { name: 'Длительность долгой стоянки, мин', role: 'state', type: 'number', read: true, write: false },
-    shared_for_me: { name: false, role: 'state', type: 'string', read: true, write: false },
-    showInsuranceEvents: { name: false, role: 'state', type: 'string', read: true, write: false },
+    shared_for_me: { name: false, role: 'state', type: 'boolean', read: true, write: false },
+    showInsuranceEvents: { name: false, role: 'state', type: 'boolean', read: true, write: false },
     ctemp: { name: 'Температура салона', role: 'state', type: 'number', read: true, write: false },
     etemp: { name: 'Температура двигателя', role: 'state', type: 'number', read: true, write: false },
     gps_lvl: {
@@ -247,8 +247,8 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
         write: false,
     },
 
-    'services.control': { name: false, role: 'state', type: 'string', read: true, write: true },
-    'services.settings': { name: false, role: 'state', type: 'string', read: true, write: true },
+    'services.control': { name: false, role: 'state', type: 'number', read: true, write: true },
+    'services.settings': { name: false, role: 'state', type: 'number', read: true, write: true },
 
     'position.dir': {
         name: 'Данные о направлении движения в градусах ( 0 - Север, 180 - Юг )',
@@ -276,7 +276,7 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
     'position.longitude': {
         name: 'Координаты долготы',
         role: 'value.gps.longitude',
-        type: 'string',
+        type: 'number',
         read: true,
         write: true,
     },
@@ -284,7 +284,7 @@ export const STATES: Readonly<Record<string, StateDefinition>> = {
     'position.latitude': {
         name: 'Координаты широты',
         role: 'value.gps.latitude',
-        type: 'string',
+        type: 'number',
         read: true,
         write: true,
     },
