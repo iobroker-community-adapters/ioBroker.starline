@@ -1,3 +1,4 @@
+import { allowedCommand, type VehicleCommand } from './command-types';
 import { createHash } from 'node:crypto';
 
 export const DAY = 86_400_000;
@@ -122,6 +123,14 @@ export interface ClientOptions {
     timeout?: number;
 }
 
+/** Validated asynchronous command receipt. */
+export interface CommandResult {
+    /** Submitted command identifier. */
+    cmd_id: string;
+    /** Provider status between zero and six. */
+    status: number;
+}
+
 export type ApiRecord = Record<string, unknown>;
 
 /**
@@ -139,7 +148,7 @@ export interface Device extends ApiRecord {
     device_id: string | number;
 }
 
-/** Only authentication POSTs and documented read endpoints are exposed. */
+/** Independent authentication, telemetry and explicitly allowlisted commands. */
 export class StarlineOpenApiClient {
     public readonly credentials: Credentials;
     public readonly budget: RequestBudget;
@@ -354,11 +363,13 @@ export class StarlineOpenApiClient {
     }
 
     /**
-     * Reads a documented endpoint using the API session.
+     * Sends a read or explicitly allowlisted command using the API session.
      *
-     * @param path Read endpoint path
+     * @param path Documented API endpoint path
+     * @param method HTTP request method
+     * @param body Allowlisted command body
      */
-    private async get(path: string): Promise<ApiRecord> {
+    private async apiRequest(path: string, method: 'GET' | 'POST' = 'GET', body?: VehicleCommand): Promise<ApiRecord> {
         if (!this.cookie || !this.userId) {
             throw new OpenApiError('AUTH_REQUIRED');
         }
@@ -366,17 +377,158 @@ export class StarlineOpenApiClient {
             await this.refreshSession();
             this.onRenewed?.();
         }
-        const { payload } = await this.request('developer.starline.ru', path, 'GET', undefined, {
-            Cookie: this.cookie,
-        });
+        const headers: Record<string, string> = { Cookie: this.cookie };
+        if (method === 'POST') {
+            headers['Content-Type'] = 'application/json';
+        }
+        const { payload } = await this.request(
+            'developer.starline.ru',
+            path,
+            method,
+            body === undefined ? undefined : JSON.stringify(body),
+            headers,
+        );
         if ([401, 403].includes(Number(payload.code))) {
             this.cookie = '';
             throw new OpenApiError('AUTH_REQUIRED');
+        }
+        if (Number(payload.code) === 429) {
+            throw new OpenApiError('RATE_LIMITED', this.clock() + DAY);
         }
         if (Number(payload.code) !== 200) {
             throw new OpenApiError('API_ERROR');
         }
         return payload;
+    }
+
+    /**
+     * Reads a documented API endpoint.
+     *
+     * @param path Read endpoint path
+     */
+    private async get(path: string): Promise<ApiRecord> {
+        return this.apiRequest(path);
+    }
+
+    /**
+     * Rejects malformed device identifiers before any request.
+     *
+     * @param id Provider device identifier
+     */
+    private validateDeviceId(id: string | number): void {
+        if (!/^\d+$/.test(String(id))) {
+            throw new OpenApiError('INVALID_DEVICE_ID');
+        }
+    }
+
+    /**
+     * Validates the command identity, direction and provider status.
+     *
+     * @param payload Untrusted provider answer
+     * @param id Expected device ID
+     * @param command Expected command type and direction
+     * @param commandId Expected command identifier for status reads
+     */
+    private commandResult(
+        payload: ApiRecord,
+        id: string | number,
+        command: VehicleCommand,
+        commandId = '',
+    ): CommandResult {
+        if (payload.type !== command.type || payload.value !== command.value) {
+            throw new OpenApiError('COMMAND_CONFLICT');
+        }
+        if (
+            String(payload.device_id) !== String(id) ||
+            typeof payload.cmd_id !== 'string' ||
+            !/^[A-Za-z0-9]{32}$/.test(payload.cmd_id) ||
+            (commandId && payload.cmd_id !== commandId) ||
+            typeof payload.status !== 'number' ||
+            !Number.isInteger(payload.status) ||
+            payload.status < 0 ||
+            payload.status > 6
+        ) {
+            throw new OpenApiError('INVALID_COMMAND_RESPONSE');
+        }
+        return { cmd_id: payload.cmd_id, status: payload.status };
+    }
+
+    /**
+     * Submits one allowlisted command without automatic retries.
+     *
+     * @param id Numeric device ID
+     * @param command Allowlisted command descriptor
+     * @param pin Emergency PIN, only included in anti-hijack requests
+     */
+    public async sendCommand(id: string | number, command: VehicleCommand, pin?: string): Promise<CommandResult> {
+        this.validateDeviceId(id);
+        if (!allowedCommand(command)) {
+            throw new OpenApiError('INVALID_COMMAND');
+        }
+        if (command.type === 'hijack' && (!pin || !/^[0-9]+$/.test(pin))) {
+            throw new OpenApiError('INVALID_PIN');
+        }
+        const body = {
+            type: command.type,
+            value: command.value,
+            ...(command.type === 'hijack' ? { variables: { pin_code: pin } } : {}),
+        };
+        const payload = await this.apiRequest(`/json/v2/device/${id}/async`, 'POST', body);
+        return this.commandResult(payload, id, body);
+    }
+
+    /**
+     * Reads status for the exact submitted command.
+     *
+     * @param id Numeric device ID
+     * @param commandId Submitted command identifier
+     * @param command Submitted command type and direction
+     */
+    public async commandStatus(
+        id: string | number,
+        commandId: string,
+        command: VehicleCommand,
+    ): Promise<CommandResult> {
+        this.validateDeviceId(id);
+        if (!allowedCommand(command)) {
+            throw new OpenApiError('INVALID_COMMAND');
+        }
+        if (!/^[A-Za-z0-9]{32}$/.test(commandId)) {
+            throw new OpenApiError('INVALID_COMMAND_ID');
+        }
+        return this.commandResult(await this.get(`/json/v2/device/${id}/async/${commandId}`), id, command, commandId);
+    }
+
+    /**
+     * Requests a fresh vehicle position through the allowlisted endpoint.
+     *
+     * @param id Numeric device ID
+     */
+    public updatePosition(id: string | number): Promise<CommandResult> {
+        return this.sendCommand(id, { type: 'update_position', value: 1 });
+    }
+    /**
+     * Reads the submitted position request status.
+     *
+     * @param id Numeric device ID
+     * @param commandId Submitted command identifier
+     */
+    public positionCommandStatus(id: string | number, commandId: string): Promise<CommandResult> {
+        return this.commandStatus(id, commandId, { type: 'update_position', value: 1 });
+    }
+
+    /**
+     * Reads and validates available device command capabilities.
+     *
+     * @param id Numeric device ID
+     */
+    public async controls(id: string | number): Promise<ApiRecord> {
+        this.validateDeviceId(id);
+        const result = await this.get(`/json/device/${id}/ctrls_library`);
+        if (!result.controls || typeof result.controls !== 'object' || Array.isArray(result.controls)) {
+            throw new OpenApiError('INVALID_CONTROLS');
+        }
+        return record(result.controls);
     }
 
     /**
