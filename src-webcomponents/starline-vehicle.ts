@@ -79,6 +79,8 @@ class StarlineVehicleElement extends IobWebComponent<VehicleSettings> {
     #imageValue: string | undefined;
     /** Further URLs to try if the current one cannot be loaded */
     #imageUrls: string[] = [];
+    /** Whether the user is asked or a command waits for its answer: no second one */
+    #busy = false;
     /** Whether a command waits for its answer */
     #sending = false;
     #result: { text: string; error: boolean } | null = null;
@@ -177,7 +179,7 @@ class StarlineVehicleElement extends IobWebComponent<VehicleSettings> {
         this.#controls.hidden = this.settings.showControls === false || (!!vehicle && !vehicle.canControl);
         this.#armButton.textContent = this.#word('dm.arm');
         this.#disarmButton.textContent = this.#word('dm.disarm');
-        this.#armButton.disabled = this.#disarmButton.disabled = this.#sending || stopped;
+        this.#armButton.disabled = this.#disarmButton.disabled = this.#busy || stopped;
     }
 
     /**
@@ -254,14 +256,15 @@ class StarlineVehicleElement extends IobWebComponent<VehicleSettings> {
     async #command(armed: boolean): Promise<void> {
         const vehicle = getVehicle(this.settings.vehicle);
         const socket = this.socket;
-        if (!vehicle?.canControl || !socket || this.editMode || this.#sending) {
+        if (!vehicle?.canControl || !socket || this.editMode || this.#busy) {
             return;
         }
-        this.#sending = true;
+        this.#busy = true;
         try {
             if (!(await this.#confirm(armed, this.#name.textContent ?? vehicle.name))) {
                 return;
             }
+            this.#sending = true;
             this.render();
             let timer: ReturnType<typeof setTimeout> | undefined;
             const answer = await Promise.race([
@@ -282,7 +285,7 @@ class StarlineVehicleElement extends IobWebComponent<VehicleSettings> {
         } catch (e) {
             this.#showResult(this.#word('dm.failed', String(e)), true);
         } finally {
-            this.#sending = false;
+            this.#busy = this.#sending = false;
             this.render();
         }
     }
