@@ -11,6 +11,9 @@
                     "label": "Enable StarLine Web",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "default": true
                 },
                 "_logo": {
@@ -66,6 +69,9 @@
                     "label": "Enable official Open API",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "default": false
                 },
                 "_apiInfo": {
@@ -73,32 +79,47 @@
                     "label": "Independent credentials and read-only states under openapi.devices. Save and restart the instance before testing login.",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "doNotSave": true
                 },
                 "openApiAppId": {
                     "type": "text",
                     "label": "Own application AppID",
                     "xs": 12,
-                    "sm": 6
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "openApiAppSecret": {
                     "type": "password",
                     "label": "Own application secret",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "encrypted": true
                 },
                 "openApiLogin": {
                     "type": "text",
                     "label": "Open API StarLine login",
                     "xs": 12,
-                    "sm": 6
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "openApiPassword": {
                     "type": "password",
                     "label": "Open API StarLine password",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "encrypted": true
                 },
                 "openApiPollInterval": {
@@ -106,6 +127,9 @@
                     "label": "Requested update interval (ms)",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "min": 90000,
                     "max": 86400000,
                     "help": "Automatically increased for the device count and local request budget."
@@ -115,6 +139,9 @@
                     "label": "Maximum local requests per rolling 24 hours",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "min": 50,
                     "max": 900,
                     "help": "Local to this adapter instance. Other integrations and instances use additional requests."
@@ -124,14 +151,20 @@
                     "label": "Open API login status",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "oid": "openapi.info.authStatus",
                     "doNotSave": true
                 },
                 "_openApiMfaCode": {
-                    "type": "password",
+                    "type": "text",
                     "label": "SMS confirmation code (if requested)",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "doNotSave": true,
                     "default": "",
                     "maxLength": 16,
@@ -142,6 +175,9 @@
                     "label": "CAPTCHA answer (if requested)",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "doNotSave": true,
                     "default": "",
                     "maxLength": 32,
@@ -152,6 +188,9 @@
                     "label": "Show current CAPTCHA",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "command": "openApiCaptcha",
                     "openUrl": true,
                     "doNotSave": true
@@ -161,6 +200,9 @@
                     "label": "Log in / confirm login",
                     "xs": 12,
                     "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6,
                     "command": "openApiAuthenticate",
                     "jsonData": "{\"mfaCode\":\"${data._openApiMfaCode}\",\"captchaCode\":\"${data._openApiCaptchaCode}\"}",
                     "showProcess": true,
