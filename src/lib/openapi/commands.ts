@@ -9,6 +9,7 @@ type CommandRuntime = Pick<
     | 'options'
     | 'clock'
     | 'busy'
+    | 'polling'
     | 'stopped'
     | 'status'
     | 'state'
@@ -23,6 +24,13 @@ const STATUS = ['UNKNOWN', 'PENDING', 'SUCCEEDED', 'DEVICE_ERROR', 'OFFLINE', 'D
 
 /** Opt-in commands with persistent cooldowns, bounded polling and no automatic replay. */
 export class VehicleCommands {
+    private tracking?: {
+        id: string;
+        key: CommandKey;
+        interrupted: boolean;
+        interrupt: PromiseWithResolvers<void>;
+        finished: PromiseWithResolvers<void>;
+    };
     private readonly initialized = new Set<string>();
     private readonly supported = new Map<string, Set<CommandKey>>();
     private readonly abort = new AbortController();
@@ -173,6 +181,24 @@ export class VehicleCommands {
         if (!this.initialized.has(id)) {
             return;
         }
+        // Wait only for this read cycle. Never queue across a login or a failed connection.
+        if (r.polling) {
+            await r.polling;
+        }
+        const active = this.tracking;
+        if (active && !r.stopped && this.supports(id, key) && active.key !== key) {
+            if (key === 'engineStop' && active.id === id) {
+                // Yield the next status read, never interrupt a POST or overlap network requests.
+                active.interrupted = true;
+                active.interrupt.resolve();
+            }
+            await active.finished.promise;
+            if (active.interrupted && key !== 'engineStop' && !r.stopped) {
+                await this.resetButton(id, key);
+                await this.state(id, 'lastRejection', 'BUSY');
+                return;
+            }
+        }
         if (r.busy || r.stopped) {
             if (!r.stopped) {
                 await this.resetButton(id, key);
@@ -244,6 +270,16 @@ export class VehicleCommands {
             }
             await this.state(id, 'lastCommandId', result.cmd_id);
             const deadline = r.clock() + 60000;
+            const tracking = {
+                id,
+                key,
+                interrupted: false,
+                interrupt: Promise.withResolvers<void>(),
+                finished: Promise.withResolvers<void>(),
+            };
+            if (result.status === 1) {
+                this.tracking = tracking;
+            }
             for (let poll = 0; ; poll++) {
                 if (r.stopped) {
                     return;
@@ -257,16 +293,33 @@ export class VehicleCommands {
                     await this.state(id, 'status', 'UNKNOWN_TIMEOUT');
                     break;
                 }
-                await this.wait(3000);
+                await Promise.race([this.wait(3000), tracking.interrupt.promise]);
                 if (r.stopped) {
                     return;
                 }
-                result =
-                    key === 'updatePosition'
-                        ? await r.client.positionCommandStatus(id, result.cmd_id)
-                        : await r.client.commandStatus(id, result.cmd_id, command);
+                if (tracking.interrupted || r.clock() >= deadline) {
+                    await this.state(id, 'status', tracking.interrupted ? 'UNKNOWN' : 'UNKNOWN_TIMEOUT');
+                    break;
+                }
+                try {
+                    result =
+                        key === 'updatePosition'
+                            ? await r.client.positionCommandStatus(id, result.cmd_id)
+                            : await r.client.commandStatus(id, result.cmd_id, command);
+                } catch (error) {
+                    // Only the GET for this exact command is safe to repeat.
+                    if (
+                        !(error instanceof OpenApiError) ||
+                        !['NETWORK_ERROR', 'HTTP_ERROR', 'API_ERROR'].includes(error.code)
+                    ) {
+                        throw error;
+                    }
+                    if (poll === 5 || r.clock() >= deadline) {
+                        await this.state(id, 'lastError', error.code);
+                    }
+                }
             }
-            if (result.status === 2 && !r.stopped) {
+            if (result.status === 2 && !r.stopped && !tracking.interrupted) {
                 try {
                     await r.pollDevice(id);
                     await this.state(id, 'dataRefreshError', '');
@@ -297,6 +350,8 @@ export class VehicleCommands {
                 await r.failure(error);
             }
         } finally {
+            this.tracking?.finished.resolve();
+            this.tracking = undefined;
             r.busy = false;
             if (!r.stopped && r.client) {
                 await r.state('info.quotaRemaining', r.client.budget.snapshot().remaining, 'number', 'value');

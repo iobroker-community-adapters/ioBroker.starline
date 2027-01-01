@@ -4,7 +4,7 @@ Enable [OpenAPI](openapi.md) and sign in first. In **OpenAPI commands**, enable 
 
 ## Sending a command
 
-1. Under `starline.0.openapi.devices.<device_id>.commands`, check the support indicator and whether the button is writable. Support describes the device. It does not grant permission. With all groups disabled the adapter skips capability requests and reports support as unknown.
+1. Under `starline.0.openapi.devices.<device_id>.commands`, check the support indicator and whether the button is writable. Support describes the device. It does not grant permission. Only enabled groups get new buttons and support indicators. Disabling a group makes existing buttons read-only. With all groups disabled the adapter skips capability requests. After a discovery error, the next poll checks again.
 2. Write boolean `true` with `ack=false` to a button. It resets to `false` with `ack=true`. The reset acknowledges the button press only.
 3. Check `lastRejection`, `lastAction`, `status`, `providerStatus` and `lastError`. A pending request is not confirmation. Only provider status 2 means `SUCCEEDED`.
 4. After success, the adapter reads the device once. Check `dataRefreshError`, the reported vehicle state and the measurement timestamp. A successful request can still return an older measurement.
@@ -33,7 +33,7 @@ Equipment and installer settings determine actual effects. Review the vehicle ma
 
 ## Handling failures
 
-The adapter checks capabilities again before sending. It submits at most one command for a press, checks the response identity and performs at most six status checks. It requires at least 12 requests left in the local budget before starting. Concurrent actions are rejected with `BUSY`. Each button has its own persistent 60-second cooldown, so an opposite action can follow a completed action.
+The adapter checks capabilities again before sending. It submits at most one command for a press, checks the response identity and performs at most six status checks. It requires at least 12 requests left in the local budget before starting. A command waits for a running data poll. Different actions can wait for status tracking to finish. For the same vehicle, `engineStop` can interrupt that tracking after any in-flight request. This does not cancel the original vehicle command. Simultaneous submissions can still return `BUSY`. A temporary status read failure uses the remaining checks for the same command ID. Each button has its own persistent 60-second cooldown, so an opposite action can follow a completed action.
 
 A timeout, interrupted request or restart can leave the outcome unknown. Verify the vehicle before deciding whether to act again. Session recovery only resumes reads. The adapter never automatically resends a vehicle command, tries a second alias, or falls back to StarLine Web.
 

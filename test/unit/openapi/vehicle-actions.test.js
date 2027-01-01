@@ -183,6 +183,65 @@ describe('independent OpenAPI vehicle actions', () => {
         sinon.assert.notCalled(runtime.schedule);
         sinon.assert.notCalled(runtime.client.sendCommand);
     });
+    it('lets engineStop interrupt pending tracking without sending the first command again', async () => {
+        const waiting = Promise.withResolvers();
+        runtime.options.commandWait.onFirstCall().callsFake(() => {
+            waiting.resolve(undefined);
+            return new Promise(() => {});
+        });
+        runtime.client.sendCommand.onSecondCall().resolves({ cmd_id: 'C'.repeat(32), status: 2 });
+        const start = commands.execute('123', 'engineStart');
+        await waiting.promise;
+        await commands.execute('123', 'engineStop');
+        await start;
+        sinon.assert.calledTwice(runtime.client.sendCommand);
+        sinon.assert.notCalled(runtime.client.commandStatus);
+        assert.equal(value('lastAction'), 'engineStop');
+        assert.equal(value('lastCommandId'), 'C'.repeat(32));
+        assert.equal(value('status'), 'SUCCEEDED');
+        sinon.assert.calledOnce(runtime.pollDevice);
+    });
+    it('waits for tracking without overlapping submissions', async () => {
+        const status = Promise.withResolvers();
+        const started = Promise.withResolvers();
+        runtime.client.commandStatus.onFirstCall().callsFake(() => {
+            started.resolve(undefined);
+            return status.promise;
+        });
+        const first = commands.execute('123', 'heaterOff');
+        await started.promise;
+        const second = commands.execute('123', 'disarm');
+        sinon.assert.calledOnce(runtime.client.sendCommand);
+        status.resolve({ cmd_id, status: 2 });
+        await Promise.all([first, second]);
+        sinon.assert.calledTwice(runtime.client.sendCommand);
+        assert.equal(value('lastAction'), 'disarm');
+        assert.equal(value('status'), 'SUCCEEDED');
+    });
+    it('retries transient status reads within the original six checks without replaying the POST', async () => {
+        runtime.client.commandStatus.onFirstCall().rejects(new OpenApiError('NETWORK_ERROR'));
+        await commands.execute('123', 'heaterOff');
+        sinon.assert.calledOnce(runtime.client.sendCommand);
+        sinon.assert.calledTwice(runtime.client.commandStatus);
+        assert.deepEqual(runtime.client.commandStatus.firstCall.args, runtime.client.commandStatus.secondCall.args);
+        assert.equal(value('status'), 'SUCCEEDED');
+        assert.equal(value('lastError'), '');
+    });
+    it('bounds repeated status read failures and reports an unknown outcome', async () => {
+        runtime.client.commandStatus.rejects(new OpenApiError('NETWORK_ERROR'));
+        await commands.execute('123', 'heaterOn');
+        sinon.assert.calledOnce(runtime.client.sendCommand);
+        assert.equal(runtime.client.commandStatus.callCount, 6);
+        assert.equal(value('status'), 'UNKNOWN_TIMEOUT');
+        assert.equal(value('lastError'), 'NETWORK_ERROR');
+    });
+    it('does not retry a status read after a lost session', async () => {
+        runtime.client.commandStatus.rejects(new OpenApiError('AUTH_REQUIRED'));
+        await commands.execute('123', 'heaterOn');
+        sinon.assert.calledOnce(runtime.client.commandStatus);
+        sinon.assert.calledOnce(runtime.failure);
+        assert.equal(value('status'), 'UNKNOWN');
+    });
     it('can stop heating immediately after a completed start but blocks a repeated start', async () => {
         await commands.execute('123', 'heaterOn');
         await commands.execute('123', 'heaterOff');

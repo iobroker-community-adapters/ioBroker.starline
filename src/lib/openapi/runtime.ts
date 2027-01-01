@@ -62,6 +62,7 @@ export class OpenApiRuntime {
     private owned = false;
     public stopped = false;
     public busy = false;
+    public polling: Promise<void> | undefined;
     private challengeImage = '';
     private devices: Device[] = [];
     private readonly definitions = new Map<string, string>();
@@ -394,6 +395,8 @@ export class OpenApiRuntime {
         if (this.busy || this.stopped || !this.client || this.status !== 'CONNECTED') {
             return;
         }
+        const poll = Promise.withResolvers<void>();
+        this.polling = poll.promise;
         this.busy = true;
         try {
             await this.pollData();
@@ -402,6 +405,8 @@ export class OpenApiRuntime {
             await this.failure(error);
         } finally {
             this.busy = false;
+            this.polling = undefined;
+            poll.resolve();
         }
     }
 
