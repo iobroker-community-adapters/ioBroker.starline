@@ -15,6 +15,7 @@ describe('position-only vehicle commands', () => {
         runtime = {
             adapter: {
                 config: { openApiPositionRequestsEnabled: true },
+                getObjectAsync: async id => values.get(id.replace(/^openapi\./, '')),
                 getStateAsync: async id => values.get(id.replace(/^openapi\./, '')),
             },
             options: { commandWait: sinon.stub().resolves() },

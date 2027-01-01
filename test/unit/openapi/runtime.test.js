@@ -381,7 +381,7 @@ describe('independent Open API runtime', () => {
         await runtime.handleStateChange('starline.0.openapi.devices.123.commands.heaterOn', { val: true, ack: false });
         sinon.assert.notCalled(c.controls);
         sinon.assert.notCalled(c.sendCommand);
-        assert.equal(values.get('openapi.devices.123.commands.heaterOn').val, false);
+        assert.equal([...values.keys()].some(id => id.includes('.commands.')), false);
     });
     it('never retries a rejected initial login', async () => {
         Client = class extends Client {

@@ -88,30 +88,49 @@ export class VehicleCommands {
             if (this.initialized.has(id)) {
                 continue;
             }
-            const enabled = (Object.keys(COMMANDS) as CommandKey[]).some(key => this.enabled(key));
-            let status = enabled ? 'UNSUPPORTED' : 'DISABLED';
-            let controls: Record<string, unknown> | undefined;
-            let available = false;
-            if (enabled) {
-                try {
-                    if (!this.runtime.client) {
-                        throw new OpenApiError('NOT_CONNECTED');
-                    }
-                    controls = await this.runtime.client.controls(id);
-                } catch (error) {
-                    if (error instanceof OpenApiError && error.code === 'AUTH_REQUIRED') {
-                        throw error;
-                    }
-                    status = 'CAPABILITY_ERROR';
+            const keys = Object.keys(COMMANDS) as CommandKey[];
+            const enabled = keys.some(key => this.enabled(key));
+            const prefix = `openapi.devices.${id}.commands.`;
+            // Keep existing IDs and custom names, but revoke previously enabled buttons.
+            for (const key of keys) {
+                if (!this.enabled(key) && (await this.runtime.adapter.getObjectAsync(prefix + key))) {
+                    await this.resetButton(id, key);
                 }
             }
+            if (!enabled) {
+                if (await this.runtime.adapter.getObjectAsync(`${prefix}status`)) {
+                    await this.state(id, 'status', 'DISABLED');
+                }
+                this.initialized.add(id);
+                continue;
+            }
+            let status = 'UNSUPPORTED';
+            let controls: Record<string, unknown> | undefined;
+            let available = false;
+            try {
+                if (!this.runtime.client) {
+                    throw new OpenApiError('NOT_CONNECTED');
+                }
+                controls = await this.runtime.client.controls(id);
+            } catch (error) {
+                if (
+                    error instanceof OpenApiError &&
+                    ['AUTH_REQUIRED', 'QUOTA_EXHAUSTED', 'RATE_LIMITED'].includes(error.code)
+                ) {
+                    throw error;
+                }
+                status = 'CAPABILITY_ERROR';
+            }
             this.supported.set(id, new Set());
-            for (const key of Object.keys(COMMANDS) as CommandKey[]) {
+            for (const key of keys) {
+                if (!this.enabled(key)) {
+                    continue;
+                }
                 const action = COMMANDS[key];
                 const supported = controls ? !!selectCommand(key, controls) : null;
                 if (supported) {
                     this.supported.get(id)?.add(key);
-                    available ||= this.enabled(key);
+                    available = true;
                 }
                 await this.state(id, action.supported, supported, 'boolean', 'indicator');
                 await this.resetButton(id, key);
@@ -120,11 +139,17 @@ export class VehicleCommands {
                 status = 'IDLE';
             }
             const previous = await this.runtime.adapter.getStateAsync(`openapi.devices.${id}.commands.status`);
-            if (available && typeof previous?.val === 'string') {
+            if (
+                available &&
+                typeof previous?.val === 'string' &&
+                !['CAPABILITY_ERROR', 'DISABLED', 'UNSUPPORTED'].includes(previous.val)
+            ) {
                 status = ['SENDING', 'PENDING'].includes(previous.val) ? 'UNKNOWN_RESTART' : previous.val;
             }
             await this.state(id, 'status', status);
-            this.initialized.add(id);
+            if (controls) {
+                this.initialized.add(id);
+            }
         }
     }
     /**
@@ -135,7 +160,17 @@ export class VehicleCommands {
      */
     public async execute(id: string, key: string = 'updatePosition'): Promise<void> {
         const r = this.runtime;
-        if (!hasCommand(key) || !this.initialized.has(id)) {
+        if (!hasCommand(key) || r.stopped) {
+            return;
+        }
+        if (!this.enabled(key)) {
+            if (await r.adapter.getObjectAsync(`openapi.devices.${id}.commands.${key}`)) {
+                await this.resetButton(id, key);
+                await this.state(id, 'lastRejection', 'DISABLED');
+            }
+            return;
+        }
+        if (!this.initialized.has(id)) {
             return;
         }
         if (r.busy || r.stopped) {

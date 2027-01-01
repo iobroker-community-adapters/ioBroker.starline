@@ -53,6 +53,7 @@ describe('independent OpenAPI vehicle actions', () => {
         runtime = {
             adapter: {
                 config: Object.fromEntries(Object.values(COMMANDS).map(action => [action.option, true])),
+                getObjectAsync: async id => values.get(id.replace(/^openapi\./, '')),
                 getStateAsync: async id => values.get(id.replace(/^openapi\./, '')),
             },
             options: { commandWait: sinon.stub().resolves() },
@@ -103,20 +104,27 @@ describe('independent OpenAPI vehicle actions', () => {
         commands = new VehicleCommands(runtime);
         await commands.initialize([{ device_id: 123 }]);
     });
-    it('reports device support independently of permission without sending or polling again', async () => {
+    it('creates only enabled groups and revokes existing buttons on restart', async () => {
         runtime.adapter.config = { openApiSecurityCommandsEnabled: true };
-        runtime.client.controls.resolves({ arm: {}, arm_start_quiet: {}, arm_stop_quiet: {}, poke: {}, valet: {} });
+        runtime.client.controls.resolves({ arm: {}, poke: {} });
         runtime.client.controls.resetHistory();
         await commands.initialize([{ device_id: 456 }]);
         await commands.initialize([{ device_id: 456 }]);
-        for (const key of ['armQuiet', 'disarmQuiet', 'soundHorn', 'serviceModeOn', 'serviceModeOff']) {
-            const prefix = 'devices.456.commands.';
-            assert.equal(values.get(prefix + COMMANDS[key].supported).val, true);
-            assert.equal(values.get(prefix + key).common.write, false);
+        const prefix = 'devices.456.commands.';
+        assert.equal(values.get(prefix + 'arm').common.write, true);
+        assert.equal(values.get(prefix + COMMANDS.arm.supported).val, true);
+        for (const key of ['armQuiet', 'soundHorn', 'serviceModeOn']) {
+            assert.equal(values.has(prefix + COMMANDS[key].supported), false);
             await commands.execute('456', key);
-            assert.equal(values.get(prefix + 'lastRejection').val, 'DISABLED');
+            assert.equal(values.has(prefix + key), false);
         }
-        assert.equal(values.get('devices.456.commands.disarmTrunkSupported').val, false);
+        runtime.adapter.config = {};
+        const restarted = new VehicleCommands(runtime);
+        await restarted.initialize([{ device_id: 456 }]);
+        assert.equal(values.get(prefix + 'arm').common.write, false);
+        assert.equal(values.get(prefix + 'arm').val, false);
+        assert.equal(values.get(prefix + 'status').val, 'DISABLED');
+        restarted.stop();
         sinon.assert.calledOnce(runtime.client.controls);
         sinon.assert.notCalled(runtime.client.sendCommand);
     });
@@ -125,12 +133,20 @@ describe('independent OpenAPI vehicle actions', () => {
         runtime.client.controls.resetHistory();
         await commands.initialize([{ device_id: 456 }]);
         sinon.assert.notCalled(runtime.client.controls);
-        assert.equal(values.get('devices.456.commands.soundHornSupported').val, null);
+        assert.equal(values.has('devices.456.commands.soundHornSupported'), false);
         runtime.adapter.config.openApiHornEnabled = true;
         runtime.client.controls.rejects(new Error('offline'));
         await commands.initialize([{ device_id: 457 }]);
         assert.equal(values.get('devices.457.commands.soundHornSupported').val, null);
         assert.equal(values.get('devices.457.commands.soundHorn').common.write, false);
+        assert.equal(values.get('devices.457.commands.status').val, 'CAPABILITY_ERROR');
+        runtime.client.controls.resolves({ poke: {} });
+        await commands.initialize([{ device_id: 457 }]);
+        await commands.initialize([{ device_id: 457 }]);
+        assert.equal(values.get('devices.457.commands.status').val, 'IDLE');
+        assert.equal(values.get('devices.457.commands.soundHorn').common.write, true);
+        sinon.assert.calledTwice(runtime.client.controls);
+        sinon.assert.notCalled(runtime.client.sendCommand);
     });
     afterEach(() => commands.stop());
     for (const key of actions) {
