@@ -1,3 +1,4 @@
+import { COMMANDS } from './openapi/command-types';
 import en from './i18n/en.json';
 import de from './i18n/de.json';
 import ru from './i18n/ru.json';
@@ -33,6 +34,11 @@ const oldCoordinates: Record<string, string> = {
     'position.longitude': 'Координаты широты',
 };
 
+const commandLabels = new Map<string, [string, string]>();
+for (const [action, def] of Object.entries(COMMANDS)) {
+    commandLabels.set(def.supported, [action, 'supported']);
+    commandLabels.set(`${action}LastRequestedAt`, [action, 'lastRequestedAt']);
+}
 /**
  * Replace only known defaults for this exact path. Preserve user strings and translation objects.
  *
@@ -61,8 +67,14 @@ export function displayName(
     for (const [language, labels] of Object.entries(translations)) {
         const dictionary: Record<string, string> = labels;
         const lookup = (id: string): string => (Object.hasOwn(dictionary, id) ? dictionary[id] : original);
-        const value = lookup(Object.hasOwn(dictionary, normalized) ? normalized : leaf);
-
+        let value = lookup(Object.hasOwn(dictionary, normalized) ? normalized : leaf);
+        const command = normalized.startsWith('commands.') && commandLabels.get(leaf);
+        if (command) {
+            const [action, suffix] = command;
+            value = `${lookup(
+                Object.hasOwn(dictionary, `commands.${action}`) ? `commands.${action}` : action,
+            )} (${lookup(suffix)})`;
+        }
         result[language as ioBroker.Languages] = value;
     }
     return result;

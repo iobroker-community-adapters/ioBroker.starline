@@ -36,6 +36,48 @@ function apiServer() {
         if (path.endsWith('/user_info')) {
             return reply({ code: 200, devices: [], shared_devices: [] });
         }
+        if (path.endsWith('/ctrls_library')) {
+            return reply({
+                code: 200,
+                controls: {
+                    update_position: {},
+                    getbalance: {},
+                    webasto: {},
+                    arm: {},
+                    poke: {},
+                    valet: {},
+                    arm_quiet: {},
+                    hfree: {},
+                    disarm_trunk: {},
+                    ign: {},
+                    panic: {},
+                    shock_bpass: {},
+                    tilt_bpass: {},
+                    add_sens_bpass: {},
+                    out: {},
+                    dvr: {},
+                    hijack: {},
+                    flex_1: {},
+                    flex_2: {},
+                    flex_3: {},
+                    flex_4: {},
+                    flex_5: {},
+                    flex_6: {},
+                    flex_7: {},
+                    flex_8: {},
+                    flex_9: {},
+                },
+            });
+        }
+        if (path.endsWith('/async') && options.method === 'POST') {
+            return reply({
+                code: 200,
+                device_id: '123',
+                ...JSON.parse(options.body),
+                cmd_id: 'C'.repeat(32),
+                status: 2,
+            });
+        }
         if (path.endsWith('/data')) {
             assert.equal(options.method, 'GET');
             assert.equal(options.headers.Cookie, 'slnet=own-cookie');
@@ -201,6 +243,217 @@ describe('parallel connections in the compiled TypeScript adapter', () => {
         await adapter.trigger('stateChange', 'starline.0.car.control.ign', { val: true, ack: false });
         sinon.assert.notCalled(https.request);
         assert.equal(fetch.callCount, 7);
+    });
+    it('keeps the OpenAPI card read-only even when its security buttons are enabled', async () => {
+        adapter.config.openApiSecurityCommandsEnabled = true;
+        await adapter.trigger('ready');
+        await settle();
+        assert.equal(adapter.objects['openapi.devices.123.commands.arm'].common.write, true);
+        adapter.sendTo.resetHistory();
+        await adapter.trigger('message', {
+            _id: 1,
+            command: 'dm:loadDevices',
+            from: 'system.adapter.admin.0',
+            callback: { id: 1 },
+        });
+        await settle();
+        const cards = adapter.sendTo.args.flatMap(args => args[2].add ?? []);
+        const web = cards.find(card => card.id === 'car');
+        const api = cards.find(card => card.id === 'openapi.devices.123');
+        assert.ok(web.actions.length);
+        assert.ok(!api.actions?.length);
+    });
+
+    it('rejects web component commands for an OpenAPI path without sending to either service', async () => {
+        adapter.config.openApiSecurityCommandsEnabled = true;
+        await adapter.trigger('ready');
+        await settle();
+        adapter.sendTo.resetHistory();
+        https.request.resetHistory();
+        fetch.resetHistory();
+        await adapter.trigger('message', {
+            command: 'setArmed',
+            message: { vehicle: 'openapi.devices.123', armed: true },
+            from: 'system.adapter.web.0',
+            callback: { id: 1 },
+        });
+        await settle();
+        sinon.assert.calledOnce(adapter.sendTo);
+        assert.deepEqual(adapter.sendTo.firstCall.args[2], { error: 'INVALID_REQUEST' });
+        sinon.assert.notCalled(https.request);
+        sinon.assert.notCalled(fetch);
+    });
+
+    it('routes all opt-in commands through OpenAPI only, resetting each button', async () => {
+        Object.assign(adapter.config, {
+            openApiPositionRequestsEnabled: true,
+            openApiBalanceRequestsEnabled: true,
+            openApiHeaterCommandsEnabled: true,
+            openApiSecurityCommandsEnabled: true,
+            openApiHornEnabled: true,
+            openApiQuietSecurityEnabled: true,
+            openApiHandsFreeEnabled: true,
+            openApiTrunkEnabled: true,
+            openApiServiceModeEnabled: true,
+            openApiEngineEnabled: true,
+            openApiSim2Enabled: true,
+            openApiPanicEnabled: true,
+            openApiShockBypassEnabled: true,
+            openApiTiltBypassEnabled: true,
+            openApiExtraBypassEnabled: true,
+            openApiAuxOutputEnabled: true,
+            openApiRecorderEnabled: true,
+            openApiAntiHijackEnabled: true,
+            openApiFlex1Enabled: true,
+            openApiFlex2Enabled: true,
+            openApiFlex3Enabled: true,
+            openApiFlex4Enabled: true,
+            openApiFlex5Enabled: true,
+            openApiFlex6Enabled: true,
+            openApiFlex7Enabled: true,
+            openApiFlex8Enabled: true,
+            openApiFlex9Enabled: true,
+            openApiEmergencyPin: '0123',
+        });
+        await adapter.trigger('ready');
+        await settle();
+        const webCount = https.request.callCount;
+        for (const [action, type, value] of [
+            ['updatePosition', 'update_position', 1],
+            ['requestBalance', 'getbalance', 1],
+            ['heaterOn', 'webasto', 1],
+            ['heaterOff', 'webasto', 0],
+            ['arm', 'arm', 1],
+            ['soundHorn', 'poke', 1],
+            ['serviceModeOn', 'valet', 1],
+            ['serviceModeOff', 'valet', 0],
+            ['armQuiet', 'arm_quiet', 1],
+            ['disarmQuiet', 'arm_quiet', 0],
+            ['handsFreeOn', 'hfree', 1],
+            ['handsFreeOff', 'hfree', 0],
+            ['disarmTrunk', 'disarm_trunk', 1],
+            ['disarm', 'arm', 0],
+            ['engineStart', 'ign', 1],
+            ['engineStop', 'ign', 0],
+            ['requestBalanceSim2', 'getbalance', 2],
+            ['panic', 'panic', 1],
+            ['shockBypass', 'shock_bpass', 1],
+            ['tiltBypass', 'tilt_bpass', 1],
+            ['extraBypass', 'add_sens_bpass', 1],
+            ['auxOutputOn', 'out', 1],
+            ['auxOutputOff', 'out', 0],
+            ['recorderOn', 'dvr', 1],
+            ['recorderOff', 'dvr', 0],
+            ['antiHijackOn', 'hijack', 1],
+            ['antiHijackOff', 'hijack', 0],
+            ['flex1', 'flex_1', 1],
+            ['flex2', 'flex_2', 1],
+            ['flex3', 'flex_3', 1],
+            ['flex4', 'flex_4', 1],
+            ['flex5', 'flex_5', 1],
+            ['flex6', 'flex_6', 1],
+            ['flex7', 'flex_7', 1],
+            ['flex8', 'flex_8', 1],
+            ['flex9', 'flex_9', 1],
+        ]) {
+            await adapter.trigger('stateChange', 'starline.0.openapi.devices.123.commands.' + action, {
+                val: true,
+                ack: false,
+            });
+            const posts = fetch
+                .getCalls()
+                .filter(call => call.args[1].method === 'POST' && new URL(call.args[0]).pathname.endsWith('/async'));
+            assert.deepEqual(JSON.parse(posts.at(-1).args[1].body), {
+                type,
+                value,
+                ...(type === 'hijack' ? { variables: { pin_code: '0123' } } : {}),
+            });
+            assert.equal(adapter.states['openapi.devices.123.commands.' + action].val, false);
+            assert.equal(adapter.states['openapi.devices.123.commands.status'].val, 'SUCCEEDED');
+        }
+        assert.equal(fetch.getCalls().filter(call => new URL(call.args[0]).pathname.endsWith('/async')).length, 36);
+        assert.equal(https.request.callCount, webCount);
+    });
+    it('does not replay any stale unacknowledged command while starting', async () => {
+        Object.assign(adapter.config, {
+            openApiPositionRequestsEnabled: true,
+            openApiBalanceRequestsEnabled: true,
+            openApiHeaterCommandsEnabled: true,
+            openApiSecurityCommandsEnabled: true,
+            openApiHornEnabled: true,
+            openApiQuietSecurityEnabled: true,
+            openApiHandsFreeEnabled: true,
+            openApiTrunkEnabled: true,
+            openApiServiceModeEnabled: true,
+            openApiEngineEnabled: true,
+            openApiSim2Enabled: true,
+            openApiPanicEnabled: true,
+            openApiShockBypassEnabled: true,
+            openApiTiltBypassEnabled: true,
+            openApiExtraBypassEnabled: true,
+            openApiAuxOutputEnabled: true,
+            openApiRecorderEnabled: true,
+            openApiAntiHijackEnabled: true,
+            openApiFlex1Enabled: true,
+            openApiFlex2Enabled: true,
+            openApiFlex3Enabled: true,
+            openApiFlex4Enabled: true,
+            openApiFlex5Enabled: true,
+            openApiFlex6Enabled: true,
+            openApiFlex7Enabled: true,
+            openApiFlex8Enabled: true,
+            openApiFlex9Enabled: true,
+            openApiEmergencyPin: '0123',
+        });
+        const actions = [
+            'engineStart',
+            'engineStop',
+            'requestBalanceSim2',
+            'panic',
+            'shockBypass',
+            'tiltBypass',
+            'extraBypass',
+            'auxOutputOn',
+            'auxOutputOff',
+            'recorderOn',
+            'recorderOff',
+            'antiHijackOn',
+            'antiHijackOff',
+            'flex1',
+            'flex2',
+            'flex3',
+            'flex4',
+            'flex5',
+            'flex6',
+            'flex7',
+            'flex8',
+            'flex9',
+            'updatePosition',
+            'requestBalance',
+            'heaterOn',
+            'heaterOff',
+            'arm',
+            'armQuiet',
+            'disarmQuiet',
+            'handsFreeOn',
+            'handsFreeOff',
+            'disarmTrunk',
+            'soundHorn',
+            'serviceModeOn',
+            'serviceModeOff',
+            'disarm',
+        ];
+        for (const action of actions) {
+            adapter.states['openapi.devices.123.commands.' + action] = { val: true, ack: false };
+        }
+        adapter.states['openapi.devices.123.commands.status'] = { val: 'PENDING', ack: true };
+        await adapter.trigger('ready');
+        await settle();
+        for (const action of actions) {
+            assert.equal(adapter.states['openapi.devices.123.commands.' + action].val, false);
+        }
+        assert.equal(adapter.states['openapi.devices.123.commands.status'].val, 'UNKNOWN_RESTART');
+        assert.equal(fetch.getCalls().filter(call => new URL(call.args[0]).pathname.endsWith('/async')).length, 0);
     });
     it('aborts OpenAPI activity and clears all adapter timers on unload', async () => {
         await adapter.trigger('ready');

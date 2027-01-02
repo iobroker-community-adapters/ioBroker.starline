@@ -240,7 +240,7 @@ class Starline extends utils.Adapter implements VehicleHost {
 
     /**
      * Lists the vehicles of all enabled connections. A vehicle of both connections is listed once, with
-     * StarLine Web, because only that connection accepts commands.
+     * StarLine Web, which handles commands from the vehicle cards and the web component.
      */
     public async getVehicles(): Promise<Vehicle[]> {
         const vehicles: Vehicle[] = [];

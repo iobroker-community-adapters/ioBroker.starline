@@ -1,3 +1,5 @@
+import { VehicleCommands } from './commands';
+import { hasCommand } from './command-types';
 import { createHash } from 'node:crypto';
 import type * as utils from '@iobroker/adapter-core';
 import {
@@ -31,32 +33,45 @@ type Adapter = Pick<
 >;
 type Client = Pick<
     StarlineOpenApiClient,
-    'budget' | 'cookie' | 'authenticate' | 'listDevices' | 'deviceData' | 'close'
+    | 'budget'
+    | 'cookie'
+    | 'authenticate'
+    | 'listDevices'
+    | 'deviceData'
+    | 'close'
+    | 'controls'
+    | 'sendCommand'
+    | 'commandStatus'
+    | 'updatePosition'
+    | 'positionCommandStatus'
 >;
 interface RuntimeOptions {
+    commandWait?: (ms: number) => Promise<void>;
     onConnectionChange?: (connected: boolean) => Promise<void>;
     clock?: () => number;
     fetch?: typeof globalThis.fetch;
     Client?: new (options: ClientOptions) => Client;
 }
 
-/** Independent connection, state tree and request budget; no vehicle commands. */
+/** Independent connection, state tree, request accounting and opt-in vehicle commands. */
 export class OpenApiRuntime {
     public status = 'DISABLED';
-    private readonly clock: () => number;
+    public readonly clock: () => number;
     private readonly Client: new (options: ClientOptions) => Client;
     private readonly enabled: boolean;
     private owned = false;
-    private stopped = false;
-    private busy = false;
+    public stopped = false;
+    public busy = false;
+    public polling: Promise<void> | undefined;
     private challengeImage = '';
     private devices: Device[] = [];
     private readonly definitions = new Map<string, string>();
-    private client: Client | undefined;
-    private timer: ioBroker.Timeout | undefined;
+    public client: Client | undefined;
+    public timer: ioBroker.Timeout | undefined;
     private discoveryAt = 0;
+    private readonly commands: VehicleCommands;
     private retryDelay = 60_000;
-    /** A complete read permits one login attempt if the session is lost. */
+    /** One automatic login is allowed only after a complete, successful read. */
     private canRecoverSession = false;
 
     /**
@@ -66,12 +81,13 @@ export class OpenApiRuntime {
      * @param options Optional clock, HTTP or client injection
      */
     public constructor(
-        private readonly adapter: Adapter,
-        private readonly options: RuntimeOptions = {},
+        public readonly adapter: Adapter,
+        public readonly options: RuntimeOptions = {},
     ) {
         this.clock = options.clock ?? Date.now;
         this.Client = options.Client ?? StarlineOpenApiClient;
         this.enabled = adapter.config.openApiEnabled === true;
+        this.commands = new VehicleCommands(this);
     }
 
     /**
@@ -107,7 +123,7 @@ export class OpenApiRuntime {
      * @param q Valid or missing-value quality
      * @param common Additional state metadata
      */
-    private async state(
+    public async state(
         key: string,
         value: ioBroker.StateValue,
         type: ioBroker.CommonType = 'string',
@@ -312,26 +328,12 @@ export class OpenApiRuntime {
             this.discoveryAt = this.clock() + 6 * 3_600_000;
             await this.state('info.deviceCount', this.devices.length, 'number', 'value');
         }
+        await this.commands.initialize(this.devices);
         for (const device of this.devices) {
             if (this.stopped) {
                 return;
             }
-            const id = String(device.device_id);
-            const data = await this.client.deviceData(id);
-            if (this.stopped) {
-                return;
-            }
-            for (const field of mapDevice(data)) {
-                await this.state(
-                    `devices.${id}.${field.key}`,
-                    field.val,
-                    field.common.type,
-                    field.common.role,
-                    field.q,
-                    field.common,
-                );
-            }
-            await this.state(`devices.${id}.lastUpdate`, this.clock(), 'number', 'value.time');
+            await this.pollDevice(String(device.device_id));
         }
         if (!this.stopped) {
             await this.state('info.lastUpdate', this.clock(), 'number', 'value.time');
@@ -343,9 +345,35 @@ export class OpenApiRuntime {
     }
 
     /**
+     * Reads cached data for one vehicle after polling or confirmed command success.
+     *
+     * @param id Numeric device ID
+     */
+    public async pollDevice(id: string): Promise<void> {
+        if (!this.client || this.stopped) {
+            return;
+        }
+        const data = await this.client.deviceData(id);
+        if (this.stopped) {
+            return;
+        }
+        for (const field of mapDevice(data)) {
+            await this.state(
+                `devices.${id}.${field.key}`,
+                field.val,
+                field.common.type,
+                field.common.role,
+                field.q,
+                field.common,
+            );
+        }
+        await this.state(`devices.${id}.lastUpdate`, this.clock(), 'number', 'value.time');
+    }
+
+    /**
      * Schedules polling within the configured request budget.
      */
-    private schedule(): void {
+    public schedule(): void {
         if (this.stopped || !this.client) {
             return;
         }
@@ -367,6 +395,8 @@ export class OpenApiRuntime {
         if (this.busy || this.stopped || !this.client || this.status !== 'CONNECTED') {
             return;
         }
+        const poll = Promise.withResolvers<void>();
+        this.polling = poll.promise;
         this.busy = true;
         try {
             await this.pollData();
@@ -375,6 +405,8 @@ export class OpenApiRuntime {
             await this.failure(error);
         } finally {
             this.busy = false;
+            this.polling = undefined;
+            poll.resolve();
         }
     }
 
@@ -406,7 +438,7 @@ export class OpenApiRuntime {
      * @param error Failure from the client or state persistence
      * @param retryLogin Whether an automatic login failed and may be repeated
      */
-    private async failure(error: unknown, retryLogin = false): Promise<void> {
+    public async failure(error: unknown, retryLogin = false): Promise<void> {
         if (this.stopped) {
             return;
         }
@@ -450,21 +482,25 @@ export class OpenApiRuntime {
     }
 
     /**
-     * Handles the data refresh button without vehicle commands.
+     * Handles explicit refresh and vehicle command buttons.
      *
      * @param id Fully qualified state ID
      * @param state Changed ioBroker state
      */
     public async handleStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
-        if (
-            this.ownsState(id) &&
-            state &&
-            !state.ack &&
-            id === `${this.adapter.namespace}.openapi.refresh` &&
-            state.val === true
-        ) {
+        if (!this.ownsState(id) || !state || state.ack || state.val !== true) {
+            return;
+        }
+        if (id === `${this.adapter.namespace}.openapi.refresh`) {
             await this.state('refresh', false, 'boolean', 'button', 0, { name: 'Refresh Open API data', write: true });
             await this.refresh();
+            return;
+        }
+        const prefix = `${this.adapter.namespace}.openapi.devices.`;
+        const match =
+            id.startsWith(prefix) && /^(\d+)\.commands\.([a-zA-Z][a-zA-Z0-9]*)$/.exec(id.slice(prefix.length));
+        if (match && hasCommand(match[2]) && this.devices.some(device => String(device.device_id) === match[1])) {
+            await this.commands.execute(match[1], match[2]);
         }
     }
 
@@ -503,6 +539,7 @@ export class OpenApiRuntime {
             return;
         }
         this.stopped = true;
+        this.commands.stop();
         this.adapter.clearTimeout(this.timer);
         this.client?.close();
         if (this.owned) {

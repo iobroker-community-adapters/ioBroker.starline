@@ -76,7 +76,7 @@
                 },
                 "_apiInfo": {
                     "type": "staticText",
-                    "label": "Independent credentials and read-only states under openapi.devices. Save and restart the instance before testing login.",
+                    "label": "openApiConnectionHint",
                     "xs": 12,
                     "sm": 6,
                     "md": 6,
@@ -222,6 +222,331 @@
                         "QUOTA_EXHAUSTED": "Request quota exhausted",
                         "DISABLED": "Disabled"
                     }
+                }
+            }
+        },
+        "openApiCommands": {
+            "type": "panel",
+            "label": "openApiCommands",
+            "items": {
+                "_commandsInfo": {
+                    "type": "staticText",
+                    "label": "openApiCommandHint",
+                    "doNotSave": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                },
+                "openApiPositionRequestsEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow vehicle position requests",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiBalanceRequestsEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow SIM balance enquiries",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiHeaterCommandsEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow heater start and stop",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiSecurityCommandsEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow arming and disarming",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiHornEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow horn",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiServiceModeEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow service mode changes",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiQuietSecurityEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow silent arming and disarming",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiHandsFreeEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow hands-free mode changes",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiTrunkEnabled": {
+                    "type": "checkbox",
+                    "label": "Allow disarming trunk protection",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiEngineEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiEngineEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiSim2Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiSim2Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiPanicEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiPanicEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiShockBypassEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiShockBypassEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiTiltBypassEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiTiltBypassEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiExtraBypassEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiExtraBypassEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiAuxOutputEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiAuxOutputEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiRecorderEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiRecorderEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiAntiHijackEnabled": {
+                    "type": "checkbox",
+                    "label": "openApiAntiHijackEnabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiEmergencyPin": {
+                    "type": "password",
+                    "label": "openApiEmergencyPin",
+                    "xs": 12,
+                    "sm": 6,
+                    "encrypted": true,
+                    "hidden": "!data.openApiAntiHijackEnabled",
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "newLine": true
+                },
+                "openApiFlex1Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex1Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex2Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex2Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex3Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex3Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex4Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex4Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex5Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex5Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex6Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex6Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex7Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex7Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex8Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex8Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
+                },
+                "openApiFlex9Enabled": {
+                    "type": "checkbox",
+                    "label": "openApiFlex9Enabled",
+                    "default": false,
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "disabled": "!data.openApiEnabled"
                 }
             }
         },

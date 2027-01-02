@@ -23,7 +23,7 @@ export interface Vehicle {
     path: string;
     /** Name of the vehicle */
     name: string;
-    /** Connection the vehicle comes from; only StarLine Web accepts commands */
+    /** Connection the vehicle comes from; only StarLine Web provides actions on the card */
     source: 'web' | 'openApi';
     /** Whether this connection works now */
     connected: boolean;

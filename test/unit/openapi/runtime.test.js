@@ -352,6 +352,66 @@ describe('independent Open API runtime', () => {
         assert.equal(runtime.status, 'NETWORK_ERROR');
         assert.equal(runtime.timer, undefined);
     });
+    for (const outcome of ['success', 'failure', 'stop']) {
+        it(`waits for the running poll before sending a command: ${outcome}`, async () => {
+            adapter.config.openApiHeaterCommandsEnabled = true;
+            await start();
+            const c = instances[0];
+            const read = Promise.withResolvers();
+            c.deviceData.onSecondCall().returns(read.promise);
+            c.sendCommand = sinon.stub().resolves({ cmd_id: 'B'.repeat(32), status: 2 });
+            const poll = runtime.refresh();
+            const press = runtime.handleStateChange('starline.0.openapi.devices.123.commands.heaterOff', {
+                val: true, ack: false,
+            });
+            await Promise.resolve();
+            sinon.assert.notCalled(c.sendCommand);
+            if (outcome === 'stop') {
+                await runtime.stop();
+            }
+            if (outcome === 'failure') {
+                read.reject(new OpenApiError('NETWORK_ERROR'));
+            } else {
+                read.resolve({ device_id: '123', state: { arm: false } });
+            }
+            await Promise.all([poll, press]);
+            assert.equal(c.sendCommand.callCount, outcome === 'success' ? 1 : 0);
+            if (outcome === 'failure') {
+                assert.equal(runtime.timer.ms, 60000);
+            }
+        });
+    }
+    it('recovers a lost session after a command without ever replaying the POST', async () => {
+        adapter.config.openApiHeaterCommandsEnabled = true;
+        await start();
+        const c = instances[0];
+        c.sendCommand = sinon.stub().rejects(new OpenApiError('AUTH_REQUIRED'));
+        c.authenticate.onSecondCall().rejects(new OpenApiError('NETWORK_ERROR'));
+        const id = 'starline.0.openapi.devices.123.commands.heaterOn';
+        await runtime.handleStateChange(id, { val: true, ack: false });
+        assert.equal(values.get('openapi.devices.123.commands.status').val, 'UNKNOWN');
+        assert.equal(runtime.status, 'AUTH_REQUIRED');
+        const pending = runtime.timer;
+        await runtime.handleStateChange(id, { val: true, ack: false });
+        assert.equal(runtime.timer, pending);
+        await fireRecovery();
+        assert.equal(runtime.status, 'NETWORK_ERROR');
+        await fireRecovery();
+        assert.equal(runtime.status, 'CONNECTED');
+        sinon.assert.calledThrice(c.authenticate);
+        sinon.assert.calledOnce(c.sendCommand);
+        assert.equal(runtime.timer.ms, 180000);
+        assert.equal(values.get('openapi.devices.123.commands.status').val, 'UNKNOWN');
+    });
+    it('does not request capabilities or send anything with all permissions disabled', async () => {
+        await start();
+        const c = instances[0];
+        c.sendCommand = sinon.stub();
+        await runtime.handleStateChange('starline.0.openapi.devices.123.commands.heaterOn', { val: true, ack: false });
+        sinon.assert.notCalled(c.controls);
+        sinon.assert.notCalled(c.sendCommand);
+        assert.equal([...values.keys()].some(id => id.includes('.commands.')), false);
+    });
     it('never retries a rejected initial login', async () => {
         Client = class extends Client {
             constructor(options) {
